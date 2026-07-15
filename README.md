@@ -119,6 +119,49 @@ hardware-appropriate faster-whisper model such as `distil-large-v3` or `medium`.
 Run only one heavy GPU model at a time; use CPU execution or dynamic unloading
 for embeddings, TTS, and reranking where the chosen runtimes support it.
 
+### Stage 9 runtime isolation
+
+Application code never calls Ollama, vLLM, or Transformers directly. Stage 8's
+`HybridRouter` still selects local versus cloud execution; the backend
+`RuntimeManager` executes a selected local runtime through a normalized provider
+contract. The shared Stage 8 `ModelManager` remains responsible for heavy-model
+lifecycle conflicts.
+
+Ollama is the primary local provider and is restricted to a loopback URL. It
+uses concurrency `1`, a bounded queue, cancellation, streaming NDJSON, health
+backoff, and idle unloading. Missing services or models return a fallback signal
+without blocking FastAPI startup or running `ollama pull`.
+
+Windows setup is manual:
+
+```powershell
+ollama serve
+ollama pull qwen2.5-coder:7b-instruct
+Invoke-RestMethod http://127.0.0.1:11434/api/version
+Invoke-RestMethod http://127.0.0.1:11434/api/tags
+```
+
+Use the exact value of `AI_LOCAL_MODEL` in the pull command if it differs. Keep
+Ollama bound to `127.0.0.1`; do not expose port 11434 publicly. On the 6 GB RTX
+3050, keep one quantized 7B model active and retain the conservative concurrency
+default.
+
+vLLM remains disabled and requires no local package. A future remote Linux GPU
+server can be enabled with `RUNTIME_VLLM_ENABLED`, an HTTP(S) base URL, model,
+and backend-only API key.
+
+Transformers is lazily imported and allowlist-restricted. To enable tokenizer
+utilities, install it explicitly, add approved model IDs and pinned revisions to
+`.env`, and optionally enable offline cache-only access:
+
+```powershell
+poetry add transformers
+$env:RUNTIME_TRANSFORMERS_OFFLINE_MODE="true"
+```
+
+Remote model code is always passed as disabled. Tests use fake transports and
+fake tokenizer modules and never download weights.
+
 ## Quality checks
 
 ```bash

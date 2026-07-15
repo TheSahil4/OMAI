@@ -32,6 +32,9 @@ class ModelManager:
             raise ValueError(f"Model already registered: {registration.name}")
         self._models[registration.name] = registration
 
+    def contains(self, name: str) -> bool:
+        return name in self._models
+
     async def load(self, name: str) -> None:
         model = self._get(name)
         async with self._resource_lock:

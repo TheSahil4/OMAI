@@ -46,6 +46,26 @@ class Settings(BaseSettings):
     ai_reranker_model: str = "bge-reranker-base"
     ai_stt_model: str = "distil-large-v3"
     ai_tts_provider: Literal["kokoro", "piper"] = "kokoro"
+    runtime_default_provider: Literal["ollama", "vllm"] = "ollama"
+    runtime_ollama_enabled: bool = True
+    runtime_ollama_base_url: str = "http://127.0.0.1:11434"
+    runtime_ollama_request_timeout_ms: int = 45_000
+    runtime_ollama_health_interval_ms: int = 15_000
+    runtime_ollama_max_concurrency: int = 1
+    runtime_ollama_max_queue_size: int = 8
+    runtime_ollama_queue_timeout_ms: int = 30_000
+    runtime_ollama_idle_unload_ms: int = 300_000
+    runtime_vllm_enabled: bool = False
+    runtime_vllm_base_url: str | None = None
+    runtime_vllm_model: str | None = None
+    runtime_vllm_api_key: SecretStr | None = None
+    runtime_vllm_request_timeout_ms: int = 60_000
+    runtime_transformers_enabled: bool = True
+    runtime_transformers_offline_mode: bool = False
+    runtime_transformers_cache_directory: Path = Path(".cache/huggingface")
+    runtime_transformers_allow_remote_code: bool = False
+    runtime_transformers_allowed_models: str = ""
+    runtime_transformers_revisions: str = ""
 
     model_config = SettingsConfigDict(
         env_file=".env",

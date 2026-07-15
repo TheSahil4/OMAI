@@ -3,7 +3,19 @@
 import logging
 from collections.abc import Mapping
 
-_SENSITIVE_KEYS = {"audio", "authorization", "password", "prompt", "secret", "token", "api_key"}
+_SENSITIVE_KEYS = {
+    "api_key",
+    "audio",
+    "authorization",
+    "documents",
+    "messages",
+    "password",
+    "prompt",
+    "response",
+    "secret",
+    "system_prompt",
+    "token",
+}
 
 
 class SystemLog:

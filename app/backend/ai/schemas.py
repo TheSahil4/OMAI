@@ -62,6 +62,18 @@ class InferenceRequest(StrictModel):
     model: str | None = Field(default=None, max_length=128)
     max_tokens: int = Field(default=1024, ge=1, le=8192)
     idempotent: bool = True
+    system_prompt: str | None = Field(default=None, max_length=50_000)
+    temperature: float = Field(default=0.2, ge=0, le=2)
+    top_p: float = Field(default=0.95, gt=0, le=1)
+    stop_sequences: tuple[str, ...] = Field(default=(), max_length=16)
+    tools: tuple[dict[str, Any], ...] = Field(default=(), max_length=32)
+    response_format: Literal["text", "json"] = "text"
+    stream: bool = False
+    timeout_ms: int | None = Field(default=None, ge=100, le=600_000)
+    metadata: dict[str, str | int | float | bool | None] = Field(default_factory=dict)
+    privacy_classification: Literal["PUBLIC", "PRIVATE", "RESTRICTED"] = "PRIVATE"
+    fallback_depth: int = Field(default=0, ge=0, le=3)
+    attempted_runtimes: tuple[str, ...] = ()
 
 
 class InferenceResponse(StrictModel):

@@ -1,6 +1,7 @@
 """FastAPI entry point for the OMAI backend."""
 
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from typing import Annotated, cast
 
 from fastapi import Depends, FastAPI, HTTPException, Request, status
@@ -13,9 +14,19 @@ from starlette.responses import Response
 from app.backend.api.ai import router as ai_router
 from app.backend.api.websocket import router as websocket_router
 from app.backend.core.config import settings
+from app.backend.runtime.bootstrap import get_runtime_manager
 from app.backend.worker.tasks import ping
 
-app = FastAPI(title="AI OS Backend", version="0.1.0")
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    """Initialize optional runtimes in the background and close them cleanly."""
+    get_runtime_manager().initialize_background()
+    yield
+    await get_runtime_manager().shutdown()
+
+
+app = FastAPI(title="AI OS Backend", version="0.1.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.parsed_cors_origins,

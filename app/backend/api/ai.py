@@ -1,9 +1,11 @@
 """Validated Stage 8 gateway to optional local and cloud AI runtimes."""
 
-from collections.abc import Mapping
+import json
+from collections.abc import AsyncIterator, Mapping
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, status
+from fastapi.responses import StreamingResponse
 
 from app.backend.ai.adapters import AdapterUnavailableError, HttpInferenceAdapter, InferenceAdapter
 from app.backend.ai.schemas import (
@@ -17,6 +19,8 @@ from app.backend.ai.schemas import (
 )
 from app.backend.core.config import settings
 from app.backend.core.system_log import SystemLog
+from app.backend.runtime.bootstrap import get_runtime_manager
+from app.backend.runtime.contracts import PrivacyClassification, RuntimeGenerationRequest, RuntimeStatus
 
 router = APIRouter(prefix="/api/v1/ai", tags=["ai"])
 system_log = SystemLog(__name__)
@@ -31,7 +35,6 @@ def get_adapters(*, health: bool = False) -> dict[str, InferenceAdapter]:
     """Create stateless adapters; model runtimes remain independently deployable."""
     cloud_token = settings.ai_cloud_gateway_token.get_secret_value() if settings.ai_cloud_gateway_token else None
     return {
-        "local": _adapter(settings.ai_local_inference_url, health=health),
         "cloud": _adapter(settings.ai_cloud_gateway_url, health=health, token=cloud_token),
         "stt": _adapter(settings.ai_stt_service_url, health=health),
         "tts": _adapter(settings.ai_tts_service_url, health=health),
@@ -56,6 +59,30 @@ def _normalized_resource(payload: Mapping[str, Any]) -> ResourceStatus:
 
 @router.get("/health/{service}", response_model=ResourceStatus)
 async def ai_health(service: str) -> ResourceStatus:
+    if service == "local":
+        manager = get_runtime_manager()
+        resource = await manager.resource_status("ollama")
+        status_mapping = {
+            RuntimeStatus.READY: ModelStatus.READY,
+            RuntimeStatus.BUSY: ModelStatus.BUSY,
+            RuntimeStatus.DEGRADED: ModelStatus.DEGRADED,
+            RuntimeStatus.ERROR: ModelStatus.ERROR,
+        }
+        capabilities = []
+        values = {capability.value for capability in resource.capabilities}
+        if "TEXT_GENERATION" in values:
+            capabilities.append("inference")
+        if "CODE_GENERATION" in values:
+            capabilities.append("coding")
+        return ResourceStatus(
+            service_status=status_mapping.get(resource.status, ModelStatus.UNAVAILABLE),
+            loaded_model=resource.active_model,
+            queue_depth=resource.queue_depth,
+            estimated_vram_pressure=resource.estimated_vram_pressure,
+            recent_latency_ms=resource.recent_latency_ms,
+            can_accept=resource.can_accept,
+            capabilities=tuple(capabilities),
+        )
     adapters = get_adapters(health=True)
     adapter = adapters.get(service)
     if adapter is None:
@@ -104,9 +131,67 @@ async def embeddings(request: BatchEmbeddingRequest) -> Mapping[str, Any]:
 async def inference(provider: str, request: InferenceRequest) -> Mapping[str, Any]:
     if provider not in {"local", "cloud"}:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Unknown inference provider")
+    if provider == "local":
+        manager = get_runtime_manager()
+        runtime_request = RuntimeGenerationRequest(
+            request_id=request.request_id,
+            model_id=request.model or settings.ai_local_model,
+            prompt=request.prompt,
+            system_prompt=request.system_prompt,
+            temperature=request.temperature,
+            top_p=request.top_p,
+            max_tokens=request.max_tokens,
+            stop_sequences=request.stop_sequences,
+            tools=request.tools,
+            response_format=request.response_format,
+            stream=False,
+            timeout_ms=request.timeout_ms or settings.runtime_ollama_request_timeout_ms,
+            metadata=request.metadata,
+            privacy_classification=PrivacyClassification(request.privacy_classification),
+            idempotent=request.idempotent,
+            fallback_depth=request.fallback_depth,
+            attempted_runtimes=request.attempted_runtimes,
+        )
+        result = await manager.dispatch("ollama", runtime_request)
+        response = result.model_dump(mode="json")
+        response["output"] = result.generated_text
+        response["provider"] = "local"
+        return response
     payload = request.model_dump()
-    payload["model"] = request.model or (settings.ai_local_model if provider == "local" else settings.ai_cloud_model)
+    payload["model"] = request.model or settings.ai_cloud_model
     return await _invoke(provider, "/v1/inference", payload)
+
+
+@router.post("/inference/local/stream")
+async def local_inference_stream(request: InferenceRequest) -> StreamingResponse:
+    runtime_request = RuntimeGenerationRequest(
+        request_id=request.request_id,
+        model_id=request.model or settings.ai_local_model,
+        prompt=request.prompt,
+        system_prompt=request.system_prompt,
+        temperature=request.temperature,
+        top_p=request.top_p,
+        max_tokens=request.max_tokens,
+        stop_sequences=request.stop_sequences,
+        response_format=request.response_format,
+        stream=True,
+        timeout_ms=request.timeout_ms or settings.runtime_ollama_request_timeout_ms,
+        metadata=request.metadata,
+        privacy_classification=PrivacyClassification(request.privacy_classification),
+        idempotent=request.idempotent,
+    )
+
+    async def events() -> AsyncIterator[bytes]:
+        async for chunk in get_runtime_manager().generate_stream("ollama", runtime_request):
+            yield (json.dumps(chunk.model_dump(mode="json")) + "\n").encode()
+
+    return StreamingResponse(events(), media_type="application/x-ndjson")
+
+
+@router.get("/runtimes")
+async def runtime_statuses() -> Mapping[str, Any]:
+    resources = await get_runtime_manager().health()
+    return {runtime_id: resource.model_dump(mode="json") for runtime_id, resource in resources.items()}
 
 
 @router.post("/rerank")
