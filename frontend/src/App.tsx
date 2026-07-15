@@ -1,9 +1,13 @@
 import { useEffect, useState } from "react";
 
 import { fetchLiveness } from "./api";
+import { CloudSyncService } from "./data/CloudSyncService";
+import { DatabaseManager } from "./data/DatabaseManager";
+import { DataMiddleware, DATA_STATES } from "./data/DataMiddleware";
+import { LoggingService } from "./data/LoggingService";
 import { OAuthFlow } from "./security/OAuthFlow";
 import { SECURITY_STATES, SecurityGuard } from "./security/SecurityGuard";
-import { firebaseAuth, firebaseConfigured, firebaseProjectId } from "./security/firebase";
+import { firebaseAuth, firebaseConfigured, firebaseFirestore, firebaseProjectId } from "./security/firebase";
 
 type ConnectionState = "checking" | "connected" | "unavailable";
 
@@ -13,6 +17,8 @@ export function App() {
     firebaseConfigured ? SECURITY_STATES.INITIALIZING : SECURITY_STATES.PUBLIC,
   );
   const [authNotice, setAuthNotice] = useState("");
+  const [dataState, setDataState] = useState<string>(DATA_STATES.LOADING);
+  const [syncState, setSyncState] = useState<string>(firebaseConfigured ? "waiting_for_auth" : "local_only");
   const secureStorageReady = globalThis.crypto?.subtle !== undefined;
 
   useEffect(() => {
@@ -21,6 +27,35 @@ export function App() {
       .then(() => setConnection("connected"))
       .catch(() => setConnection("unavailable"));
     return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    const database = new DatabaseManager();
+    const cloudSync = new CloudSyncService(database, {
+      firestore: firebaseFirestore,
+      auth: firebaseAuth,
+    });
+    const middleware = new DataMiddleware(database, { cloudSync });
+    const logger = new LoggingService(database);
+    const unsubscribe = middleware.subscribe((snapshot) => {
+      const state = snapshot["state"];
+      if (typeof state === "string") setDataState(state);
+    });
+    const onSyncState = (event: Event) => {
+      if (!(event instanceof CustomEvent)) return;
+      const detail: unknown = event.detail;
+      if (typeof detail === "object" && detail !== null && "state" in detail && typeof detail.state === "string") {
+        setSyncState(detail.state);
+      }
+    };
+    cloudSync.addEventListener("syncStateChanged", onSyncState);
+    void middleware.initialize().then(() => logger.log("data_middleware_initialized"));
+    return () => {
+      unsubscribe();
+      logger.destroy();
+      cloudSync.removeEventListener("syncStateChanged", onSyncState);
+      middleware.destroy();
+    };
   }, []);
 
   useEffect(() => {
@@ -75,6 +110,14 @@ export function App() {
           <section className="security-card" aria-busy={verifying} aria-live="polite">
             <span className="security-card__label">Identity guard</span>
             {verifying ? <span className="skeleton">Verifying session…</span> : <strong>{securityState}</strong>}
+          </section>
+          <section className="security-card" aria-busy={dataState === DATA_STATES.LOADING} aria-live="polite">
+            <span className="security-card__label">Local data</span>
+            {dataState === DATA_STATES.LOADING ? <span className="skeleton">Loading…</span> : <strong>{dataState}</strong>}
+          </section>
+          <section className="security-card" aria-live="polite">
+            <span className="security-card__label">Cloud sync</span>
+            <strong>{syncState}</strong>
           </section>
         </div>
         {firebaseConfigured && securityState === SECURITY_STATES.PUBLIC ? (

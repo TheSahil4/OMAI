@@ -83,6 +83,19 @@ in public/read-only mode instead of blocking startup.
 - `IsolationGate.js` only permits allowlisted pure simulations. Browser workers
   cannot execute terminal commands and are not a Docker security boundary.
 
+### Stage 7 local-first data
+
+The browser data boundary is `frontend/src/data`. `DatabaseManager` initializes
+a versioned SQLite schema through `sql.js`, queues work until `dbReady`, and
+persists snapshots to browser storage. Restricted storage degrades safely to a
+temporary in-memory cache and emits `storage_restricted`.
+
+`DataMiddleware` commits local-first writes with `pending_sync`.
+`CloudSyncService` sends them to per-user Firestore collections only when the
+browser is online and Firebase authentication is available. `LoggingService`
+buffers non-blocking logs in session storage until SQLite is ready. Firestore
+rules must restrict `/users/{userId}/**` to the matching authenticated user.
+
 ## Quality checks
 
 ```bash

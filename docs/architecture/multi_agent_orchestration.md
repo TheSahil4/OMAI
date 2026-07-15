@@ -118,3 +118,23 @@ flowchart LR
 
 Client-side claim validation controls rendering only. Cryptographic token
 verification and authorization remain trusted-backend responsibilities.
+
+## Stage 7 Local-First Data Boundary
+
+```mermaid
+flowchart LR
+    UI[React UI] --> DM[DataMiddleware]
+    DM --> SQLite[(sql.js SQLite)]
+    DM --> Logger[LoggingService]
+    SQLite --> Snapshot[Browser snapshot storage]
+    SQLite --> Sync[CloudSyncService]
+    Auth[Firebase Auth] --> Sync
+    Online[Online event] --> Sync
+    Sync --> Firestore[(Per-user Firestore)]
+```
+
+All writes reach SQLite with `pending_sync` before remote delivery. Cloud
+synchronization requires connectivity and an authenticated Firebase user.
+Version-matched acknowledgements prevent a cloud response from marking a newer
+local edit as synchronized. Storage restrictions preserve the main UI flow by
+switching to a temporary in-memory cache.
