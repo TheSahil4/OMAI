@@ -1,0 +1,42 @@
+[build-system]
+requires = ["poetry-core>=1.0.0"]
+build-backend = "poetry.core.masonry.api"
+
+[tool.poetry]
+name = "omai-os"
+version = "0.1.0"
+description = "OMAI: Modular AI Operating System"
+authors = ["AI Engineering Team <team@omai.dev>"]
+readme = "README.md"
+packages = [{ include = "src" }]
+
+[tool.poetry.dependencies]
+python = ">=3.11,<3.15"
+pydantic = "^2.11.0"
+protobuf = "^5.29.0"
+grpcio = "^1.74.0"
+grpcio-tools = "^1.74.0"
+fastapi = "^0.116.0"
+celery = { version = "^5.5.0", extras = ["redis"] }
+redis = "^6.2.0"
+pydantic-settings = "^2.10.0"
+uvicorn = { version = "^0.35.0", extras = ["standard"] }
+
+[tool.poetry.group.dev.dependencies]
+mypy = "^1.16.0"
+ruff = "^0.9.0"
+pytest = "^8.4.0"
+
+[tool.mypy]
+strict = true
+disallow_untyped_defs = true
+warn_return_any = true
+warn_unused_ignores = true
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "W", "UP", "B", "A", "C4", "SIM", "PLC", "PLE", "PLW"]
+ignore = []

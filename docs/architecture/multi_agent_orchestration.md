@@ -1,0 +1,84 @@
+# OMAI System Architecture & Multi-Agent Flow
+
+This document defines the high-level boundaries and multi-agent orchestration layers for the AI Operating System.
+
+## High-Level System Architecture
+
+```mermaid
+graph TD
+    %% Define System Boundaries
+    subgraph Client Layer
+        UI[User Interface]
+        CLI[Command Line Interface]
+    end
+
+    subgraph API Gateway Layer
+        AG[API Gateway & Rate Limiter]
+        Auth[Authentication & AuthZ]
+    end
+
+    subgraph Orchestration Layer
+        Router[Main Router Agent]
+        ContextManager[Context & Memory Manager]
+        StateTracker[State Tracking Engine]
+    end
+
+    subgraph AI Core & Skills System
+        Agent1[Execution Agent - Code]
+        Agent2[Execution Agent - Data]
+        Agent3[Execution Agent - Web]
+        SkillRegistry[Skill & Tool Registry]
+    end
+
+    subgraph Data & Persistence Layer
+        VectorDB[(Vector Database)]
+        RelationalDB[(Relational Database)]
+        Cache[(Redis Cache)]
+    end
+
+    %% Data Flow
+    UI -->|HTTPS/WSS| AG
+    CLI -->|HTTPS/gRPC| AG
+    AG --> Auth
+    Auth --> Router
+
+    Router --> ContextManager
+    Router --> StateTracker
+    Router --> Agent1
+    Router --> Agent2
+    Router --> Agent3
+
+    Agent1 --> SkillRegistry
+    Agent2 --> SkillRegistry
+    Agent3 --> SkillRegistry
+
+    ContextManager --> VectorDB
+    StateTracker --> RelationalDB
+    StateTracker --> Cache
+```
+
+## Cross-Agent Message Passing (Sequence Diagram)
+
+```mermaid
+sequenceDiagram
+    participant R as Router Agent
+    participant ST as State Tracker
+    participant E as Execution Agent
+    participant M as Memory Manager
+
+    R->>ST: Initialize Task (TaskID)
+    ST-->>R: State Updated (PENDING)
+    R->>M: Retrieve Context (TaskID)
+    M-->>R: Vector Context Payload
+    R->>E: Dispatch Task (Protobuf Payload)
+
+    loop Agent Execution
+        E->>E: Validate Input (Pydantic Schema)
+        E->>E: Execute Skill (Sandbox)
+        E->>ST: Heartbeat & Progress Update
+    end
+
+    E->>R: Return Result (Protobuf Payload)
+    R->>M: Store Result Context
+    R->>ST: Update Task State (COMPLETED)
+```

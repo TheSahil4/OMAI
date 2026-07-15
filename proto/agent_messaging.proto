@@ -1,0 +1,55 @@
+syntax = "proto3";
+
+package omai.agent.v1;
+
+option java_multiple_files = true;
+option java_package = "com.omai.agent.v1";
+option go_package = "omai/agent/v1;agentv1";
+
+// Defines the execution context passed between orchestrators and agents.
+message ExecutionContext {
+  string session_id = 1;
+  string trace_id = 2;
+  int64 timestamp = 3;
+  map<string, string> metadata = 4;
+}
+
+// Request sent from the Orchestrator to an Execution Agent.
+message AgentTaskRequest {
+  string task_id = 1;
+  ExecutionContext context = 2;
+  string agent_type = 3;
+  string instruction = 4;
+  bytes serialized_input = 5; // JSON or MsgPack payload defining specific constraints
+  int32 timeout_seconds = 6;
+  int32 priority = 7;
+}
+
+// Response returned by an Execution Agent upon completion or failure.
+message AgentTaskResponse {
+  string task_id = 1;
+  ExecutionContext context = 2;
+
+  enum Status {
+    STATUS_UNSPECIFIED = 0;
+    STATUS_SUCCESS = 1;
+    STATUS_PARTIAL_SUCCESS = 2;
+    STATUS_FAILED = 3;
+    STATUS_TIMEOUT = 4;
+  }
+
+  Status status = 3;
+  string error_message = 4;
+  bytes serialized_output = 5;
+  int64 execution_duration_ms = 6;
+  int32 tokens_consumed = 7;
+}
+
+// Heartbeat message for monitoring agent health and task progress.
+message AgentHeartbeat {
+  string agent_id = 1;
+  string current_task_id = 2;
+  float progress_percentage = 3;
+  int64 timestamp = 4;
+  string current_status_message = 5;
+}
