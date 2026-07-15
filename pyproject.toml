@@ -28,6 +28,7 @@ celery = { version = "^5.5.0", extras = ["redis"] }
 redis = "^6.2.0"
 pydantic-settings = "^2.10.0"
 uvicorn = { version = "^0.51.0", extras = ["standard"] }
+hypercorn = "^0.18.0"
 
 [tool.poetry.group.dev.dependencies]
 mypy = "^1.16.0"
@@ -45,7 +46,7 @@ exclude = ["^src/.*_pb2(_grpc)?\\.py$"]
 [tool.ruff]
 line-length = 120
 target-version = "py311"
-extend-exclude = ["src/*_pb2.py", "src/*_pb2_grpc.py"]
+extend-exclude = ["src/*_pb2.py", "src/*_pb2.pyi", "src/*_pb2_grpc.py"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "N", "W", "UP", "B", "A", "C4", "SIM", "PLC", "PLE", "PLW"]

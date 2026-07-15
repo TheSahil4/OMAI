@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from redis.asyncio import Redis
 
+from app.backend.api.websocket import router as websocket_router
 from app.backend.core.config import settings
 from app.backend.worker.tasks import ping
 
@@ -18,6 +19,7 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
 )
+app.include_router(websocket_router)
 
 
 class TaskDispatchResponse(BaseModel):

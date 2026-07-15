@@ -36,6 +36,7 @@ message AgentTaskResponse {
     STATUS_PARTIAL_SUCCESS = 2;
     STATUS_FAILED = 3;
     STATUS_TIMEOUT = 4;
+    STATUS_ACCEPTED = 5;
   }
 
   Status status = 3;
@@ -61,8 +62,33 @@ message HeartbeatAcknowledgement {
   int64 timestamp = 3;
 }
 
+// Selects the task event stream consumed by orchestrators and user interfaces.
+message TaskEventRequest {
+  string task_id = 1;
+}
+
+// A typed progress event emitted during background agent execution.
+message TaskEvent {
+  enum EventType {
+    EVENT_TYPE_UNSPECIFIED = 0;
+    EVENT_TYPE_STATUS = 1;
+    EVENT_TYPE_TOKEN_USAGE = 2;
+    EVENT_TYPE_OUTPUT = 3;
+    EVENT_TYPE_ERROR = 4;
+    EVENT_TYPE_COMPLETED = 5;
+  }
+
+  string task_id = 1;
+  EventType event_type = 2;
+  int64 sequence = 3;
+  int64 timestamp = 4;
+  bytes payload = 5;
+  int32 tokens_consumed = 6;
+}
+
 // Versioned RPC boundary between the orchestrator and execution agents.
 service AgentExecutionService {
   rpc ExecuteTask(AgentTaskRequest) returns (AgentTaskResponse);
   rpc ReportHeartbeat(AgentHeartbeat) returns (HeartbeatAcknowledgement);
+  rpc StreamTaskEvents(TaskEventRequest) returns (stream TaskEvent);
 }

@@ -33,7 +33,7 @@ Linux worker or provide a separately reviewed ConPTY adapter.
 ```bash
 cp .env.example .env
 poetry install
-poetry run uvicorn app.backend.main:app --host 127.0.0.1 --port 8000
+poetry run python -m app.backend.server
 ```
 
 Start Redis separately, then start the worker:
@@ -41,6 +41,17 @@ Start Redis separately, then start the worker:
 ```bash
 poetry run celery -A app.backend.worker.celery_app:celery_app worker --loglevel=INFO
 ```
+
+Start the micro-agent gRPC service in another process:
+
+```bash
+poetry run python -m app.backend.grpc.server
+```
+
+Hypercorn negotiates HTTP/2 and HTTP/1.1 during local development. Production
+configuration requires a TLS certificate, private key, and network API key and
+advertises only `h2` through ALPN. WebSocket task events are available at
+`/api/v1/events/tasks/{task_id}` and are distributed across processes by Redis.
 
 Health endpoints:
 

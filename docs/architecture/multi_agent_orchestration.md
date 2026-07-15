@@ -82,3 +82,22 @@ sequenceDiagram
     R->>M: Store Result Context
     R->>ST: Update Task State (COMPLETED)
 ```
+
+## Stage 5 Network Integration
+
+```mermaid
+flowchart LR
+    Browser[React UI] -->|HTTPS / HTTP/2| API[FastAPI on Hypercorn]
+    Browser <-->|WSS task events| WS[WebSocket Router]
+    API -->|Celery dispatch| Redis[(Redis)]
+    WS <-->|Pub/Sub| Redis
+    GRPC[gRPC Orchestration Service] <-->|HTTP/2 RPC| Agents[Micro-agents]
+    GRPC -->|Task events| Redis
+    Workers[Celery Workers] <-->|Tasks and results| Redis
+```
+
+- `app/backend/grpc`: asynchronous gRPC server, concrete service, and reusable client.
+- `app/backend/api/websocket.py`: authenticated persistent UI event transport.
+- `app/backend/network/events.py`: validated Redis Pub/Sub event envelopes.
+- `app/backend/server.py`: HTTP/2-first Hypercorn process boundary.
+- `proto/agent_messaging.proto`: versioned unary and server-streaming contracts.

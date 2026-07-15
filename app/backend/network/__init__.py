@@ -1,0 +1,1 @@
+"""Shared network communication primitives."""

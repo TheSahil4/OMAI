@@ -24,7 +24,7 @@ _sym_db = _symbol_database.Default()
 
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x15\x61gent_messaging.proto\x12\romai.agent.v1\"\xbd\x01\n\x10\x45xecutionContext\x12\x12\n\nsession_id\x18\x01 \x01(\t\x12\x10\n\x08trace_id\x18\x02 \x01(\t\x12\x11\n\ttimestamp\x18\x03 \x01(\x03\x12?\n\x08metadata\x18\x04 \x03(\x0b\x32-.omai.agent.v1.ExecutionContext.MetadataEntry\x1a/\n\rMetadataEntry\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\r\n\x05value\x18\x02 \x01(\t:\x02\x38\x01\"\xc3\x01\n\x10\x41gentTaskRequest\x12\x0f\n\x07task_id\x18\x01 \x01(\t\x12\x30\n\x07\x63ontext\x18\x02 \x01(\x0b\x32\x1f.omai.agent.v1.ExecutionContext\x12\x12\n\nagent_type\x18\x03 \x01(\t\x12\x13\n\x0binstruction\x18\x04 \x01(\t\x12\x18\n\x10serialized_input\x18\x05 \x01(\x0c\x12\x17\n\x0ftimeout_seconds\x18\x06 \x01(\x05\x12\x10\n\x08priority\x18\x07 \x01(\x05\"\xf2\x02\n\x11\x41gentTaskResponse\x12\x0f\n\x07task_id\x18\x01 \x01(\t\x12\x30\n\x07\x63ontext\x18\x02 \x01(\x0b\x32\x1f.omai.agent.v1.ExecutionContext\x12\x37\n\x06status\x18\x03 \x01(\x0e\x32\'.omai.agent.v1.AgentTaskResponse.Status\x12\x15\n\rerror_message\x18\x04 \x01(\t\x12\x19\n\x11serialized_output\x18\x05 \x01(\x0c\x12\x1d\n\x15\x65xecution_duration_ms\x18\x06 \x01(\x03\x12\x17\n\x0ftokens_consumed\x18\x07 \x01(\x05\"w\n\x06Status\x12\x16\n\x12STATUS_UNSPECIFIED\x10\x00\x12\x12\n\x0eSTATUS_SUCCESS\x10\x01\x12\x1a\n\x16STATUS_PARTIAL_SUCCESS\x10\x02\x12\x11\n\rSTATUS_FAILED\x10\x03\x12\x12\n\x0eSTATUS_TIMEOUT\x10\x04\"\x8b\x01\n\x0e\x41gentHeartbeat\x12\x10\n\x08\x61gent_id\x18\x01 \x01(\t\x12\x17\n\x0f\x63urrent_task_id\x18\x02 \x01(\t\x12\x1b\n\x13progress_percentage\x18\x03 \x01(\x02\x12\x11\n\ttimestamp\x18\x04 \x01(\x03\x12\x1e\n\x16\x63urrent_status_message\x18\x05 \x01(\t\"Q\n\x18HeartbeatAcknowledgement\x12\x10\n\x08\x61gent_id\x18\x01 \x01(\t\x12\x10\n\x08\x61\x63\x63\x65pted\x18\x02 \x01(\x08\x12\x11\n\ttimestamp\x18\x03 \x01(\x03\x32\xc4\x01\n\x15\x41gentExecutionService\x12P\n\x0b\x45xecuteTask\x12\x1f.omai.agent.v1.AgentTaskRequest\x1a .omai.agent.v1.AgentTaskResponse\x12Y\n\x0fReportHeartbeat\x12\x1d.omai.agent.v1.AgentHeartbeat\x1a\'.omai.agent.v1.HeartbeatAcknowledgementB,\n\x11\x63om.omai.agent.v1P\x01Z\x15omai/agent/v1;agentv1b\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x15\x61gent_messaging.proto\x12\romai.agent.v1\"\xbd\x01\n\x10\x45xecutionContext\x12\x12\n\nsession_id\x18\x01 \x01(\t\x12\x10\n\x08trace_id\x18\x02 \x01(\t\x12\x11\n\ttimestamp\x18\x03 \x01(\x03\x12?\n\x08metadata\x18\x04 \x03(\x0b\x32-.omai.agent.v1.ExecutionContext.MetadataEntry\x1a/\n\rMetadataEntry\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\r\n\x05value\x18\x02 \x01(\t:\x02\x38\x01\"\xc3\x01\n\x10\x41gentTaskRequest\x12\x0f\n\x07task_id\x18\x01 \x01(\t\x12\x30\n\x07\x63ontext\x18\x02 \x01(\x0b\x32\x1f.omai.agent.v1.ExecutionContext\x12\x12\n\nagent_type\x18\x03 \x01(\t\x12\x13\n\x0binstruction\x18\x04 \x01(\t\x12\x18\n\x10serialized_input\x18\x05 \x01(\x0c\x12\x17\n\x0ftimeout_seconds\x18\x06 \x01(\x05\x12\x10\n\x08priority\x18\x07 \x01(\x05\"\x88\x03\n\x11\x41gentTaskResponse\x12\x0f\n\x07task_id\x18\x01 \x01(\t\x12\x30\n\x07\x63ontext\x18\x02 \x01(\x0b\x32\x1f.omai.agent.v1.ExecutionContext\x12\x37\n\x06status\x18\x03 \x01(\x0e\x32\'.omai.agent.v1.AgentTaskResponse.Status\x12\x15\n\rerror_message\x18\x04 \x01(\t\x12\x19\n\x11serialized_output\x18\x05 \x01(\x0c\x12\x1d\n\x15\x65xecution_duration_ms\x18\x06 \x01(\x03\x12\x17\n\x0ftokens_consumed\x18\x07 \x01(\x05\"\x8c\x01\n\x06Status\x12\x16\n\x12STATUS_UNSPECIFIED\x10\x00\x12\x12\n\x0eSTATUS_SUCCESS\x10\x01\x12\x1a\n\x16STATUS_PARTIAL_SUCCESS\x10\x02\x12\x11\n\rSTATUS_FAILED\x10\x03\x12\x12\n\x0eSTATUS_TIMEOUT\x10\x04\x12\x13\n\x0fSTATUS_ACCEPTED\x10\x05\"\x8b\x01\n\x0e\x41gentHeartbeat\x12\x10\n\x08\x61gent_id\x18\x01 \x01(\t\x12\x17\n\x0f\x63urrent_task_id\x18\x02 \x01(\t\x12\x1b\n\x13progress_percentage\x18\x03 \x01(\x02\x12\x11\n\ttimestamp\x18\x04 \x01(\x03\x12\x1e\n\x16\x63urrent_status_message\x18\x05 \x01(\t\"Q\n\x18HeartbeatAcknowledgement\x12\x10\n\x08\x61gent_id\x18\x01 \x01(\t\x12\x10\n\x08\x61\x63\x63\x65pted\x18\x02 \x01(\x08\x12\x11\n\ttimestamp\x18\x03 \x01(\x03\"#\n\x10TaskEventRequest\x12\x0f\n\x07task_id\x18\x01 \x01(\t\"\xc7\x02\n\tTaskEvent\x12\x0f\n\x07task_id\x18\x01 \x01(\t\x12\x36\n\nevent_type\x18\x02 \x01(\x0e\x32\".omai.agent.v1.TaskEvent.EventType\x12\x10\n\x08sequence\x18\x03 \x01(\x03\x12\x11\n\ttimestamp\x18\x04 \x01(\x03\x12\x0f\n\x07payload\x18\x05 \x01(\x0c\x12\x17\n\x0ftokens_consumed\x18\x06 \x01(\x05\"\xa1\x01\n\tEventType\x12\x1a\n\x16\x45VENT_TYPE_UNSPECIFIED\x10\x00\x12\x15\n\x11\x45VENT_TYPE_STATUS\x10\x01\x12\x1a\n\x16\x45VENT_TYPE_TOKEN_USAGE\x10\x02\x12\x15\n\x11\x45VENT_TYPE_OUTPUT\x10\x03\x12\x14\n\x10\x45VENT_TYPE_ERROR\x10\x04\x12\x18\n\x14\x45VENT_TYPE_COMPLETED\x10\x05\x32\x95\x02\n\x15\x41gentExecutionService\x12P\n\x0b\x45xecuteTask\x12\x1f.omai.agent.v1.AgentTaskRequest\x1a .omai.agent.v1.AgentTaskResponse\x12Y\n\x0fReportHeartbeat\x12\x1d.omai.agent.v1.AgentHeartbeat\x1a\'.omai.agent.v1.HeartbeatAcknowledgement\x12O\n\x10StreamTaskEvents\x12\x1f.omai.agent.v1.TaskEventRequest\x1a\x18.omai.agent.v1.TaskEvent0\x01\x42,\n\x11\x63om.omai.agent.v1P\x01Z\x15omai/agent/v1;agentv1b\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -41,13 +41,19 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['_AGENTTASKREQUEST']._serialized_start=233
   _globals['_AGENTTASKREQUEST']._serialized_end=428
   _globals['_AGENTTASKRESPONSE']._serialized_start=431
-  _globals['_AGENTTASKRESPONSE']._serialized_end=801
-  _globals['_AGENTTASKRESPONSE_STATUS']._serialized_start=682
-  _globals['_AGENTTASKRESPONSE_STATUS']._serialized_end=801
-  _globals['_AGENTHEARTBEAT']._serialized_start=804
-  _globals['_AGENTHEARTBEAT']._serialized_end=943
-  _globals['_HEARTBEATACKNOWLEDGEMENT']._serialized_start=945
-  _globals['_HEARTBEATACKNOWLEDGEMENT']._serialized_end=1026
-  _globals['_AGENTEXECUTIONSERVICE']._serialized_start=1029
-  _globals['_AGENTEXECUTIONSERVICE']._serialized_end=1225
+  _globals['_AGENTTASKRESPONSE']._serialized_end=823
+  _globals['_AGENTTASKRESPONSE_STATUS']._serialized_start=683
+  _globals['_AGENTTASKRESPONSE_STATUS']._serialized_end=823
+  _globals['_AGENTHEARTBEAT']._serialized_start=826
+  _globals['_AGENTHEARTBEAT']._serialized_end=965
+  _globals['_HEARTBEATACKNOWLEDGEMENT']._serialized_start=967
+  _globals['_HEARTBEATACKNOWLEDGEMENT']._serialized_end=1048
+  _globals['_TASKEVENTREQUEST']._serialized_start=1050
+  _globals['_TASKEVENTREQUEST']._serialized_end=1085
+  _globals['_TASKEVENT']._serialized_start=1088
+  _globals['_TASKEVENT']._serialized_end=1415
+  _globals['_TASKEVENT_EVENTTYPE']._serialized_start=1254
+  _globals['_TASKEVENT_EVENTTYPE']._serialized_end=1415
+  _globals['_AGENTEXECUTIONSERVICE']._serialized_start=1418
+  _globals['_AGENTEXECUTIONSERVICE']._serialized_end=1695
 # @@protoc_insertion_point(module_scope)
