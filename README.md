@@ -69,6 +69,20 @@ npm run dev
 Set `VITE_API_BASE_URL` when the backend is not available at
 `http://127.0.0.1:8000`.
 
+### Stage 6 browser security
+
+Copy `frontend/.env.example` to `frontend/.env.local` and provide the Firebase
+web application values to enable Google sign-in. If configuration, popup
+permission, Web Crypto, or Worker access is unavailable, the frontend remains
+in public/read-only mode instead of blocking startup.
+
+- `StorageManager.js` uses AES-256-GCM authenticated encryption. Callers must
+  supply a protected 32-byte key or a compatible non-extractable `CryptoKey`.
+- `SecurityGuard.js` validates decoded Firebase claim structure for UI gating;
+  protected backend endpoints must still verify Firebase ID-token signatures.
+- `IsolationGate.js` only permits allowlisted pure simulations. Browser workers
+  cannot execute terminal commands and are not a Docker security boundary.
+
 ## Quality checks
 
 ```bash

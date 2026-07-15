@@ -101,3 +101,20 @@ flowchart LR
 - `app/backend/network/events.py`: validated Redis Pub/Sub event envelopes.
 - `app/backend/server.py`: HTTP/2-first Hypercorn process boundary.
 - `proto/agent_messaging.proto`: versioned unary and server-streaming contracts.
+
+## Stage 6 Client Security Boundary
+
+```mermaid
+flowchart LR
+    UI[React UI] --> Guard[Firebase Security Guard]
+    Guard -->|verified claims| Protected[Protected Components]
+    Guard -->|pending| Skeleton[Non-blocking Skeleton]
+    UI --> OAuth[Google OAuth Popup]
+    OAuth -->|permission unavailable| Public[Public Mode]
+    UI --> Crypto[Web Crypto AES-256-GCM]
+    UI --> Worker[Allowlisted Web Worker]
+    Worker -. denies .-> Shell[OS and Terminal Commands]
+```
+
+Client-side claim validation controls rendering only. Cryptographic token
+verification and authorization remain trusted-backend responsibilities.

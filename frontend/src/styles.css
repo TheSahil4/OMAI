@@ -80,3 +80,47 @@ h1 {
 .status--unavailable .status__dot {
   background: #ff6b6b;
 }
+
+.security-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+
+.security-card {
+  display: grid;
+  gap: 0.35rem;
+  padding: 1rem;
+  border: 1px solid rgb(147 175 214 / 16%);
+  border-radius: 0.9rem;
+  background: rgb(255 255 255 / 4%);
+}
+
+.security-card__label,
+.public-note {
+  color: #91a4bf;
+  font-size: 0.8rem;
+}
+
+.skeleton {
+  color: #d2dcfa;
+  animation: pulse 1.25s ease-in-out infinite alternate;
+}
+
+.auth-button {
+  margin-top: 1rem;
+  padding: 0.75rem 1rem;
+  border: 0;
+  border-radius: 0.75rem;
+  color: #06111f;
+  background: #69b7ff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+@keyframes pulse {
+  from { opacity: 0.45; }
+  to { opacity: 1; }
+}
