@@ -138,3 +138,28 @@ synchronization requires connectivity and an authenticated Firebase user.
 Version-matched acknowledgements prevent a cloud response from marking a newer
 local edit as synchronized. Storage restrictions preserve the main UI flow by
 switching to a temporary in-memory cache.
+
+## Stage 8 AI Model Infrastructure
+
+```mermaid
+flowchart LR
+    UI[React UI] -->|async validated requests| Gateway[FastAPI AI Gateway]
+    Gateway --> Manager[ModelManager / resource lock]
+    Gateway --> LLM[Local Qwen Adapter]
+    Gateway --> Voice[STT and TTS Adapters]
+    Gateway --> Memory[BGE-M3 Adapter]
+    Gateway --> Reranker[bge-reranker Adapter]
+    Gateway -->|backend credential only| Cloud[Cloud Gateway]
+    Memory -. failure .-> Pending[Bounded PendingBuffer]
+    Reranker -. unavailable .-> Original[Original retrieval order]
+```
+
+The gateway reports only resource observations supplied by trusted runtimes; the
+browser never estimates VRAM. `ModelManager` emits lifecycle events, tracks queue
+depth, unloads idle models, and serializes incompatible heavy-GPU loads. Local
+and cloud routing health checks are independent of `navigator.onLine`.
+
+No raw prompt, microphone audio, credential, or token content is written to
+structured logs. Audio is transient unless a later, explicit consent-controlled
+feature is introduced. Stage 8 does not define AgentStateGraph or Firebase
+session-log schemas.

@@ -28,6 +28,24 @@ class Settings(BaseSettings):
     http2_private_key: Path | None = None
     websocket_heartbeat_seconds: float = 20.0
     network_max_message_bytes: int = 4_194_304
+    ai_local_inference_url: str | None = "http://127.0.0.1:11434"
+    ai_stt_service_url: str | None = "http://127.0.0.1:8001"
+    ai_tts_service_url: str | None = "http://127.0.0.1:8002"
+    ai_embedding_service_url: str | None = "http://127.0.0.1:8003"
+    ai_reranker_service_url: str | None = "http://127.0.0.1:8004"
+    ai_cloud_gateway_url: str | None = None
+    ai_cloud_gateway_token: SecretStr | None = None
+    ai_request_timeout_seconds: float = 45.0
+    ai_health_timeout_seconds: float = 2.0
+    ai_max_request_bytes: int = 1_048_576
+    ai_max_queue_depth: int = 8
+    ai_vram_pressure_threshold: float = 0.85
+    ai_local_model: str = "qwen2.5-coder:7b-instruct"
+    ai_cloud_model: str | None = None
+    ai_embedding_model: str = "bge-m3"
+    ai_reranker_model: str = "bge-reranker-base"
+    ai_stt_model: str = "distil-large-v3"
+    ai_tts_provider: Literal["kokoro", "piper"] = "kokoro"
 
     model_config = SettingsConfigDict(
         env_file=".env",

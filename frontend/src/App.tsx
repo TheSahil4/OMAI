@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { fetchLiveness } from "./api";
+import { fetchLiveness, requestAI } from "./api";
+import { SystemLog } from "./ai/SystemLog";
+import { VoiceService, VOICE_STATES } from "./ai/VoiceService";
 import { CloudSyncService } from "./data/CloudSyncService";
 import { DatabaseManager } from "./data/DatabaseManager";
 import { DataMiddleware, DATA_STATES } from "./data/DataMiddleware";
@@ -19,6 +21,9 @@ export function App() {
   const [authNotice, setAuthNotice] = useState("");
   const [dataState, setDataState] = useState<string>(DATA_STATES.LOADING);
   const [syncState, setSyncState] = useState<string>(firebaseConfigured ? "waiting_for_auth" : "local_only");
+  const [aiState, setAiState] = useState("checking");
+  const [voiceState, setVoiceState] = useState<string>(VOICE_STATES.SERVICE_LOADING);
+  const voiceRef = useRef<VoiceService | null>(null);
   const secureStorageReady = globalThis.crypto?.subtle !== undefined;
 
   useEffect(() => {
@@ -27,6 +32,22 @@ export function App() {
       .then(() => setConnection("connected"))
       .catch(() => setConnection("unavailable"));
     return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    const voice = new VoiceService({ systemLog: new SystemLog() });
+    voiceRef.current = voice;
+    const onVoiceState = (event: Event) => {
+      if (!(event instanceof CustomEvent)) return;
+      const detail: unknown = event.detail;
+      if (typeof detail === "object" && detail !== null && "state" in detail && typeof detail.state === "string") {
+        setVoiceState(detail.state);
+      }
+    };
+    voice.addEventListener("voiceStateChanged", onVoiceState);
+    void Promise.allSettled(["local", "embedding", "reranker", "stt", "tts"].map((service) => requestAI<{ service_status: string }>(`/health/${service}`, { timeoutMs: 2_000 })))
+      .then((results) => setAiState(results.some((result) => result.status === "fulfilled" && result.value.service_status === "READY") ? "available" : "degraded"));
+    return () => { voice.removeEventListener("voiceStateChanged", onVoiceState); voice.dispose(); voiceRef.current = null; };
   }, []);
 
   useEffect(() => {
@@ -119,7 +140,18 @@ export function App() {
             <span className="security-card__label">Cloud sync</span>
             <strong>{syncState}</strong>
           </section>
+          <section className="security-card" aria-live="polite">
+            <span className="security-card__label">AI services</span>
+            <strong>{aiState}</strong>
+          </section>
+          <section className="security-card" aria-live="polite">
+            <span className="security-card__label">Voice</span>
+            <strong>{voiceState === VOICE_STATES.DISABLED ? "Voice Disabled" : voiceState}</strong>
+          </section>
         </div>
+        <button className="auth-button" type="button" disabled={voiceState === VOICE_STATES.DISABLED || voiceState === VOICE_STATES.PERMISSION_PENDING} onClick={() => void voiceRef.current?.requestMicAccess()}>
+          {voiceState === VOICE_STATES.PERMISSION_PENDING ? "Waiting for microphone permission…" : "Enable Voice"}
+        </button>
         {firebaseConfigured && securityState === SECURITY_STATES.PUBLIC ? (
           <button className="auth-button" type="button" onClick={signIn}>Continue with Google</button>
         ) : null}

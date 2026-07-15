@@ -96,6 +96,29 @@ browser is online and Firebase authentication is available. `LoggingService`
 buffers non-blocking logs in session storage until SQLite is ready. Firestore
 rules must restrict `/users/{userId}/**` to the matching authenticated user.
 
+### Stage 8 AI model infrastructure
+
+Stage 8 keeps heavy inference outside the browser. The FastAPI gateway at
+`/api/v1/ai` validates and size-limits requests, normalizes runtime health, and
+proxies to separately managed local STT, TTS, embedding, reranking, and LLM
+services. The optional cloud gateway and its bearer token are backend-only.
+
+The frontend `src/ai` clients remain usable when every runtime is offline:
+
+- `VoiceService` requests microphone permission only after explicit user action
+  and never stores recordings.
+- `MemoryEngine` queues failed BGE-M3 work without manufacturing vectors.
+- `HybridRouter` uses backend health, queue depth, pressure estimates supplied by
+  a trusted runtime, latency, context, privacy, cost, and user policy.
+- `RAGPipeline` preserves retrieval order and scores when reranking is pending.
+- `SystemLog` removes prompt, audio, credential, and token fields.
+
+OMAI does not install or download model weights. Configure compatible services
+in `.env`. For the 6 GB RTX 3050 target, use a quantized Qwen2.5-Coder 7B and a
+hardware-appropriate faster-whisper model such as `distil-large-v3` or `medium`.
+Run only one heavy GPU model at a time; use CPU execution or dynamic unloading
+for embeddings, TTS, and reranking where the chosen runtimes support it.
+
 ## Quality checks
 
 ```bash

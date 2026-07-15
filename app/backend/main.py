@@ -1,12 +1,16 @@
 """FastAPI entry point for the OMAI backend."""
 
+from collections.abc import Awaitable, Callable
 from typing import Annotated, cast
 
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from redis.asyncio import Redis
+from starlette.responses import Response
 
+from app.backend.api.ai import router as ai_router
 from app.backend.api.websocket import router as websocket_router
 from app.backend.core.config import settings
 from app.backend.worker.tasks import ping
@@ -20,6 +24,28 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
 )
 app.include_router(websocket_router)
+app.include_router(ai_router)
+
+
+@app.middleware("http")
+async def enforce_ai_request_size(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
+    """Reject oversized AI payloads before model adapters receive them."""
+    if request.url.path.startswith("/api/v1/ai"):
+        content_length = request.headers.get("content-length")
+        if content_length is not None and (
+            not content_length.isdigit() or int(content_length) > settings.ai_max_request_bytes
+        ):
+            return JSONResponse(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                content={"detail": "AI request too large"},
+            )
+        body = await request.body()
+        if len(body) > settings.ai_max_request_bytes:
+            return JSONResponse(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                content={"detail": "AI request too large"},
+            )
+    return await call_next(request)
 
 
 class TaskDispatchResponse(BaseModel):
