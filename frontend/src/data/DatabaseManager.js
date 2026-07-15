@@ -4,7 +4,10 @@ import wasmUrl from "sql.js/dist/sql-wasm.wasm?url";
 import { MigrationRunner } from "./MigrationRunner";
 import { migrations } from "./schema";
 
-export const DATABASE_EVENTS = Object.freeze({ READY: "dbReady", STORAGE_RESTRICTED: "storage_restricted" });
+export const DATABASE_EVENTS = Object.freeze({
+  READY: "dbReady",
+  STORAGE_RESTRICTED: "storage_restricted",
+});
 const STORAGE_KEY = "omai.sqlite.v1";
 
 const getBrowserStorage = () => {
@@ -25,7 +28,8 @@ const bytesToBase64 = (bytes) => {
 };
 
 /** @param {string} value */
-const base64ToBytes = (value) => Uint8Array.from(atob(value), (character) => character.charCodeAt(0));
+const base64ToBytes = (value) =>
+  Uint8Array.from(atob(value), (character) => character.charCodeAt(0));
 
 /** @typedef {{query: string, parameters: import("sql.js").BindParams, resolve: (value: {rows: Record<string, import("sql.js").SqlValue>[], changes: number}) => void, reject: (reason?: unknown) => void}} QueuedTransaction */
 
@@ -70,7 +74,9 @@ export class DatabaseManager extends EventTarget {
       return this;
     } catch (error) {
       this.isReadOnly = true;
-      this.dispatchEvent(new CustomEvent(DATABASE_EVENTS.STORAGE_RESTRICTED, { detail: error }));
+      this.dispatchEvent(
+        new CustomEvent(DATABASE_EVENTS.STORAGE_RESTRICTED, { detail: error }),
+      );
       throw error;
     }
   }
@@ -78,7 +84,9 @@ export class DatabaseManager extends EventTarget {
   /** @param {string} query @param {import("sql.js").BindParams} parameters @returns {Promise<{rows: Record<string, import("sql.js").SqlValue>[], changes: number}>} */
   executeTransaction(query, parameters = []) {
     if (!this.isReady) {
-      return new Promise((resolve, reject) => this.queue.push({ query, parameters, resolve, reject }));
+      return new Promise((resolve, reject) =>
+        this.queue.push({ query, parameters, resolve, reject }),
+      );
     }
     return this.#execute(query, parameters);
   }
@@ -105,7 +113,12 @@ export class DatabaseManager extends EventTarget {
     const createdAt = metadata.createdAt ?? new Date().toISOString();
     return this.executeTransaction(
       "INSERT INTO event_logs(level, event, metadata, created_at) VALUES (?, ?, ?, ?)",
-      [metadata.level ?? "info", metadata.event ?? "application_event", JSON.stringify(metadata), createdAt],
+      [
+        metadata.level ?? "info",
+        metadata.event ?? "application_event",
+        JSON.stringify(metadata),
+        createdAt,
+      ],
     );
   }
 
@@ -113,7 +126,9 @@ export class DatabaseManager extends EventTarget {
     const pending = this.queue.splice(0);
     for (const transaction of pending) {
       try {
-        transaction.resolve(await this.#execute(transaction.query, transaction.parameters));
+        transaction.resolve(
+          await this.#execute(transaction.query, transaction.parameters),
+        );
       } catch (error) {
         transaction.reject(error);
       }

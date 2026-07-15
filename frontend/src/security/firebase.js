@@ -14,7 +14,13 @@ const firebaseConfig = {
 export const firebaseConfigured = Object.values(firebaseConfig).every(
   (value) => typeof value === "string" && value.length > 0,
 );
-const firebaseApp = firebaseConfigured ? (getApps().length > 0 ? getApp() : initializeApp(firebaseConfig)) : null;
+const firebaseApp = firebaseConfigured
+  ? getApps().length > 0
+    ? getApp()
+    : initializeApp(firebaseConfig)
+  : null;
 export const firebaseAuth = firebaseApp ? getAuth(firebaseApp) : null;
 export const firebaseFirestore = firebaseApp ? getFirestore(firebaseApp) : null;
-export const firebaseProjectId = firebaseConfigured ? firebaseConfig.projectId : null;
+export const firebaseProjectId = firebaseConfigured
+  ? firebaseConfig.projectId
+  : null;

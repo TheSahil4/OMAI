@@ -162,6 +162,36 @@ $env:RUNTIME_TRANSFORMERS_OFFLINE_MODE="true"
 Remote model code is always passed as disabled. Tests use fake transports and
 fake tokenizer modules and never download weights.
 
+### Control-plane chat drawer
+
+The dashboard chat is a fixed, right-side overlay that preserves the control-plane
+layout underneath. Browser requests use the existing frontend API base URL, ask
+the Stage 8 `HybridRouter` for a local-or-cloud decision, and then call the FastAPI
+AI gateway. Local responses stream as NDJSON through
+`/api/v1/ai/inference/local/stream`; the gateway delegates execution to the Stage 9
+`RuntimeManager`. The browser never connects directly to Ollama or a cloud model.
+
+Chat history and drafts are session-memory only and are not written to browser
+persistent storage. When runtimes are degraded or disconnected, the drawer keeps
+the conversation visible, preserves at most one unsent draft, and enters Sandbox
+Mode without fabricating a response. Configure `VITE_API_BASE_URL` with the same
+backend origin used by the rest of the dashboard.
+
+The local model remains lazily loaded. A service-ready unloaded runtime accepts
+the first chat request, activates the configured model through the shared
+`RuntimeManager`, and continues that same request. Administrators can perform the
+same idempotent activation explicitly with PowerShell-safe JSON:
+
+```powershell
+$body = @{ model_id = "qwen2.5-coder:7b-instruct" } | ConvertTo-Json -Depth 10
+Invoke-RestMethod -Method Post `
+  -Uri "http://127.0.0.1:8000/api/v1/ai/runtime/ollama/ensure-ready" `
+  -ContentType "application/json" -Body $body
+```
+
+Cold activation uses `RUNTIME_OLLAMA_ACTIVATION_TIMEOUT_MS` independently from
+the normal inference timeout and never downloads a model.
+
 ## Quality checks
 
 ```bash

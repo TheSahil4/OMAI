@@ -11,24 +11,33 @@ const memoryStorage = () => {
   /** @type {Storage} */
   const storage = {
     getItem: (key) => values.get(key) ?? null,
-    setItem: (key, value) => { values.set(key, value); },
-    removeItem: (key) => { values.delete(key); },
+    setItem: (key, value) => {
+      values.set(key, value);
+    },
+    removeItem: (key) => {
+      values.delete(key);
+    },
     clear: () => values.clear(),
     key: (index) => [...values.keys()][index] ?? null,
-    get length() { return values.size; },
+    get length() {
+      return values.size;
+    },
   };
   return storage;
 };
 
-const createManager = (storage = memoryStorage()) => new DatabaseManager({
-  sqlLoader: () => initSqlJs(),
-  storage,
-});
+const createManager = (storage = memoryStorage()) =>
+  new DatabaseManager({
+    sqlLoader: () => initSqlJs(),
+    storage,
+  });
 
 describe("Stage 7 local data layer", () => {
   it("queues transactions until migrations finish", async () => {
     const manager = createManager();
-    const queued = manager.executeTransaction("SELECT COUNT(*) AS count FROM task_history");
+    const queued = manager.executeTransaction(
+      "SELECT COUNT(*) AS count FROM task_history",
+    );
     await manager.initializeDatabase();
     await expect(queued).resolves.toMatchObject({ rows: [{ count: 0 }] });
   });
@@ -36,12 +45,23 @@ describe("Stage 7 local data layer", () => {
   it("migrates and performs local-first record writes", async () => {
     const manager = createManager();
     const middleware = new DataMiddleware(manager);
-    expect(await middleware.saveLocalRecord({ recordType: "note", data: { value: 1 } })).toEqual(LOADING_RESULT);
+    expect(
+      await middleware.saveLocalRecord({
+        recordType: "note",
+        data: { value: 1 },
+      }),
+    ).toEqual(LOADING_RESULT);
     await middleware.initialize();
-    const saved = await middleware.saveLocalRecord({ id: "record-1", recordType: "note", data: { value: 1 } });
+    const saved = await middleware.saveLocalRecord({
+      id: "record-1",
+      recordType: "note",
+      data: { value: 1 },
+    });
     expect(saved).toEqual({ state: DATA_STATES.READY, id: "record-1" });
     const result = await middleware.getLocalRecords("note");
-    expect(/** @type {Array<{data: unknown}>} */ (result.data)[0]?.data).toEqual({ value: 1 });
+    expect(
+      /** @type {Array<{data: unknown}>} */ (result.data)[0]?.data,
+    ).toEqual({ value: 1 });
   });
 
   it("buffers fire-and-forget logs and flushes them on dbReady", async () => {
@@ -51,14 +71,18 @@ describe("Stage 7 local data layer", () => {
     expect(logger.buffer).toHaveLength(1);
     await manager.initializeDatabase();
     await vi.waitFor(() => expect(logger.buffer).toHaveLength(0));
-    const result = await manager.executeTransaction("SELECT event FROM event_logs");
+    const result = await manager.executeTransaction(
+      "SELECT event FROM event_logs",
+    );
     expect(result.rows).toEqual([{ event: "queued_event" }]);
     logger.destroy();
   });
 
   it("continues in temporary-cache mode when snapshot persistence is restricted", async () => {
     const storage = memoryStorage();
-    storage.setItem = () => { throw new DOMException("Quota denied", "QuotaExceededError"); };
+    storage.setItem = () => {
+      throw new DOMException("Quota denied", "QuotaExceededError");
+    };
     const manager = createManager(storage);
     const middleware = new DataMiddleware(manager);
     await middleware.initialize();

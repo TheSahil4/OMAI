@@ -20,10 +20,11 @@ from app.backend.worker.tasks import ping
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-    """Initialize optional runtimes in the background and close them cleanly."""
-    get_runtime_manager().initialize_background()
+    """Verify runtime readiness during startup and close runtimes cleanly."""
+    manager = get_runtime_manager()
+    await manager.initialize()
     yield
-    await get_runtime_manager().shutdown()
+    await manager.shutdown()
 
 
 app = FastAPI(title="AI OS Backend", version="0.1.0", lifespan=lifespan)

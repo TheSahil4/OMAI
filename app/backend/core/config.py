@@ -50,6 +50,7 @@ class Settings(BaseSettings):
     runtime_ollama_enabled: bool = True
     runtime_ollama_base_url: str = "http://127.0.0.1:11434"
     runtime_ollama_request_timeout_ms: int = 45_000
+    runtime_ollama_activation_timeout_ms: int = 120_000
     runtime_ollama_health_interval_ms: int = 15_000
     runtime_ollama_max_concurrency: int = 1
     runtime_ollama_max_queue_size: int = 8

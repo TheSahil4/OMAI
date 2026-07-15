@@ -37,6 +37,7 @@ def get_runtime_manager() -> RuntimeManager:
             base_url=_url(settings.runtime_ollama_base_url),
             model=settings.ai_local_model,
             request_timeout_ms=settings.runtime_ollama_request_timeout_ms,
+            model_load_timeout_ms=settings.runtime_ollama_activation_timeout_ms,
             max_concurrency=settings.runtime_ollama_max_concurrency,
             max_queue_size=settings.runtime_ollama_max_queue_size,
             queue_timeout_ms=settings.runtime_ollama_queue_timeout_ms,

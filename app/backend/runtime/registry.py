@@ -17,6 +17,7 @@ class RuntimeRegistry:
         self._registrations: dict[str, RuntimeRegistration] = {}
         self._states: dict[str, RuntimeStatus] = {}
         self._model_mapping: dict[str, str] = {}
+        self._active_models: dict[str, str] = {}
 
     def register(self, provider: RuntimeProvider, *, priority: int = 100, enabled: bool = True) -> None:
         if provider.runtime_id in self._registrations:
@@ -51,6 +52,19 @@ class RuntimeRegistry:
     def runtime_for_model(self, model_id: str) -> RuntimeProvider | None:
         runtime_id = self._model_mapping.get(model_id)
         return self.get(runtime_id) if runtime_id else None
+
+    def bind_model(self, runtime_id: str, model_id: str) -> None:
+        """Persist a verified active-model binding for an application-scoped runtime."""
+        self.get(runtime_id)
+        self._active_models[runtime_id] = model_id
+        self._model_mapping[model_id] = runtime_id
+
+    def clear_model_binding(self, runtime_id: str) -> None:
+        self._active_models.pop(runtime_id, None)
+
+    def active_model(self, runtime_id: str) -> str | None:
+        self.get(runtime_id)
+        return self._active_models.get(runtime_id)
 
     def find_capability(self, capability: RuntimeCapability) -> tuple[RuntimeProvider, ...]:
         return tuple(provider for provider in self.enabled() if capability in provider.get_capabilities())

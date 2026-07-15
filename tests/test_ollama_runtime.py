@@ -9,6 +9,7 @@ from app.backend.runtime.contracts import (
     RuntimeGenerationRequest,
     RuntimeModelStatus,
     RuntimeStatus,
+    RuntimeStreamChunk,
 )
 from app.backend.runtime.providers.ollama import OllamaRuntimeProvider
 from tests.runtime_fakes import FakeTransport, SlowTransport
@@ -46,8 +47,9 @@ def available_transport() -> FakeTransport:
 
 def test_ollama_service_available_and_version_detected() -> None:
     runtime = OllamaRuntimeProvider(configuration(), ModelManager(), transport=available_transport())
-    assert asyncio.run(runtime.initialize()) is RuntimeStatus.READY
+    assert asyncio.run(runtime.initialize()) is RuntimeStatus.DEGRADED
     assert runtime.version == "0.9.0"
+    assert asyncio.run(runtime.get_resource_status()).inference_ready is False
 
 
 def test_ollama_service_unavailable_does_not_raise() -> None:
@@ -66,7 +68,8 @@ def test_ollama_lists_available_model_and_missing_model() -> None:
 
 def test_ollama_successful_generation_is_normalized_and_updates_lifecycle() -> None:
     manager = ModelManager()
-    runtime = OllamaRuntimeProvider(configuration(), manager, transport=available_transport())
+    transport = available_transport()
+    runtime = OllamaRuntimeProvider(configuration(), manager, transport=transport)
     runtime.status = RuntimeStatus.READY
     result = asyncio.run(runtime.generate(request()))
     assert result.status == "COMPLETED"
@@ -74,6 +77,8 @@ def test_ollama_successful_generation_is_normalized_and_updates_lifecycle() -> N
     assert result.prompt_tokens == 2 and result.completion_tokens == 3
     assert runtime.active_model == "qwen"
     assert manager.status("qwen").loaded_model == "qwen"
+    warmup = next(call for call in transport.calls if call[1].endswith("/api/generate"))
+    assert warmup[2] is not None and warmup[2]["stream"] is False
 
 
 def test_ollama_missing_model_returns_fallback_without_pull() -> None:
@@ -97,12 +102,12 @@ def test_ollama_stream_preserves_order_and_final_usage() -> None:
     runtime.status = RuntimeStatus.READY
     runtime.active_model = "qwen"
 
-    async def collect() -> list[object]:
+    async def collect() -> list[RuntimeStreamChunk]:
         return [chunk async for chunk in runtime.generate_stream(request(stream=True))]
 
     chunks = asyncio.run(collect())
-    assert [chunk.text for chunk in chunks] == ["a", "b"]  # type: ignore[attr-defined]
-    assert chunks[-1].completion_tokens == 2  # type: ignore[union-attr]
+    assert [chunk.text for chunk in chunks] == ["a", "b"]
+    assert chunks[-1].completion_tokens == 2
 
 
 def test_ollama_malformed_stream_returns_normalized_error() -> None:
@@ -112,11 +117,11 @@ def test_ollama_malformed_stream_returns_normalized_error() -> None:
     runtime.status = RuntimeStatus.READY
     runtime.active_model = "qwen"
 
-    async def collect() -> list[object]:
+    async def collect() -> list[RuntimeStreamChunk]:
         return [chunk async for chunk in runtime.generate_stream(request(stream=True))]
 
     chunks = asyncio.run(collect())
-    assert chunks[-1].error is not None  # type: ignore[union-attr]
+    assert chunks[-1].error is not None
 
 
 def test_ollama_timeout_is_normalized() -> None:
@@ -150,11 +155,12 @@ def test_ollama_stream_connection_drop_is_normalized() -> None:
     runtime.status = RuntimeStatus.READY
     runtime.active_model = "qwen"
 
-    async def collect() -> list[object]:
+    async def collect() -> list[RuntimeStreamChunk]:
         return [chunk async for chunk in runtime.generate_stream(request(stream=True))]
 
     chunks = asyncio.run(collect())
-    assert chunks[-1].done and chunks[-1].error is not None  # type: ignore[union-attr]
+    assert chunks[-1].done and chunks[-1].error is not None
+    assert chunks[-1].error.code is RuntimeErrorCode.STREAM_INTERRUPTED
 
 
 def test_ollama_rejects_non_loopback_endpoint() -> None:

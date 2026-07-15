@@ -14,11 +14,23 @@ const validClaims = {
 
 describe("verifyClaimsStructure", () => {
   it("accepts structurally valid Firebase claims", () => {
-    expect(verifyClaimsStructure(validClaims, { projectId, nowSeconds: 1000 })).toMatchObject({ sub: "user-1" });
+    expect(
+      verifyClaimsStructure(validClaims, { projectId, nowSeconds: 1000 }),
+    ).toMatchObject({ sub: "user-1" });
   });
 
   it("rejects expired or wrong-audience claims", () => {
-    expect(() => verifyClaimsStructure({ ...validClaims, aud: "other" }, { projectId, nowSeconds: 1000 })).toThrow();
-    expect(() => verifyClaimsStructure({ ...validClaims, exp: 800 }, { projectId, nowSeconds: 1000 })).toThrow();
+    expect(() =>
+      verifyClaimsStructure(
+        { ...validClaims, aud: "other" },
+        { projectId, nowSeconds: 1000 },
+      ),
+    ).toThrow();
+    expect(() =>
+      verifyClaimsStructure(
+        { ...validClaims, exp: 800 },
+        { projectId, nowSeconds: 1000 },
+      ),
+    ).toThrow();
   });
 });

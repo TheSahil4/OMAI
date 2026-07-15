@@ -22,7 +22,12 @@ export class SecurityGuard {
     /** @type {Set<(snapshot: Readonly<Record<string, unknown>>) => void>} */
     this.listeners = new Set();
     /** @type {SecuritySnapshot} */
-    this.snapshot = Object.freeze({ state: SECURITY_STATES.INITIALIZING, user: null, claims: null, error: null });
+    this.snapshot = Object.freeze({
+      state: SECURITY_STATES.INITIALIZING,
+      user: null,
+      claims: null,
+      error: null,
+    });
     /** @type {undefined | (() => void)} */
     this.stopObserving = undefined;
   }
@@ -32,7 +37,13 @@ export class SecurityGuard {
     this.stopObserving = onIdTokenChanged(
       this.auth,
       (user) => void this.#handleUser(user),
-      (error) => this.#publish({ state: SECURITY_STATES.ERROR, user: null, claims: null, error }),
+      (error) =>
+        this.#publish({
+          state: SECURITY_STATES.ERROR,
+          user: null,
+          claims: null,
+          error,
+        }),
     );
     return () => this.stop();
   }
@@ -52,19 +63,39 @@ export class SecurityGuard {
   /** @param {import("firebase/auth").User | null} user */
   async #handleUser(user) {
     if (user === null) {
-      this.#publish({ state: SECURITY_STATES.PUBLIC, user: null, claims: null, error: null });
+      this.#publish({
+        state: SECURITY_STATES.PUBLIC,
+        user: null,
+        claims: null,
+        error: null,
+      });
       return;
     }
-    this.#publish({ state: SECURITY_STATES.VERIFYING, user, claims: null, error: null });
+    this.#publish({
+      state: SECURITY_STATES.VERIFYING,
+      user,
+      claims: null,
+      error: null,
+    });
     try {
       const tokenResult = await getIdTokenResult(user, false);
       const claims = verifyClaimsStructure(tokenResult.claims, {
         projectId: this.projectId,
         clockSkewSeconds: this.clockSkewSeconds,
       });
-      this.#publish({ state: SECURITY_STATES.AUTHENTICATED, user, claims, error: null });
+      this.#publish({
+        state: SECURITY_STATES.AUTHENTICATED,
+        user,
+        claims,
+        error: null,
+      });
     } catch (error) {
-      this.#publish({ state: SECURITY_STATES.ERROR, user: null, claims: null, error });
+      this.#publish({
+        state: SECURITY_STATES.ERROR,
+        user: null,
+        claims: null,
+        error,
+      });
     }
   }
 
@@ -76,24 +107,40 @@ export class SecurityGuard {
 }
 
 /** @param {Record<string, unknown>} claims @param {{projectId: string, clockSkewSeconds?: number, nowSeconds?: number}} options */
-export function verifyClaimsStructure(claims, { projectId, clockSkewSeconds = 60, nowSeconds = Date.now() / 1000 }) {
-  if (["iss", "aud", "sub"].some((name) => typeof claims[name] !== "string" || claims[name] === "")) {
+export function verifyClaimsStructure(
+  claims,
+  { projectId, clockSkewSeconds = 60, nowSeconds = Date.now() / 1000 },
+) {
+  if (
+    ["iss", "aud", "sub"].some(
+      (name) => typeof claims[name] !== "string" || claims[name] === "",
+    )
+  ) {
     throw new TypeError("JWT is missing required string claims");
   }
   const issuedAt = claims.iat;
   const expiresAt = claims.exp;
   const authenticatedAt = claims.auth_time;
   if (
-    typeof issuedAt !== "number" || !Number.isFinite(issuedAt) ||
-    typeof expiresAt !== "number" || !Number.isFinite(expiresAt) ||
-    typeof authenticatedAt !== "number" || !Number.isFinite(authenticatedAt)
+    typeof issuedAt !== "number" ||
+    !Number.isFinite(issuedAt) ||
+    typeof expiresAt !== "number" ||
+    !Number.isFinite(expiresAt) ||
+    typeof authenticatedAt !== "number" ||
+    !Number.isFinite(authenticatedAt)
   ) {
     throw new TypeError("JWT is missing required numeric claims");
   }
-  if (claims.aud !== projectId || claims.iss !== `https://securetoken.google.com/${projectId}`) {
+  if (
+    claims.aud !== projectId ||
+    claims.iss !== `https://securetoken.google.com/${projectId}`
+  ) {
     throw new Error("JWT audience or issuer is invalid");
   }
-  if (expiresAt <= nowSeconds - clockSkewSeconds || issuedAt > nowSeconds + clockSkewSeconds) {
+  if (
+    expiresAt <= nowSeconds - clockSkewSeconds ||
+    issuedAt > nowSeconds + clockSkewSeconds
+  ) {
     throw new Error("JWT is expired or issued in the future");
   }
   return Object.freeze({ ...claims });

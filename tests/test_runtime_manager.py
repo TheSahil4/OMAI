@@ -12,6 +12,7 @@ from app.backend.runtime.contracts import (
     RuntimeGenerationRequest,
     RuntimeResourceStatus,
     RuntimeStatus,
+    RuntimeStreamChunk,
 )
 from app.backend.runtime.health import RuntimeHealthMonitor
 from app.backend.runtime.manager import RuntimeManager
@@ -60,8 +61,29 @@ def test_runtime_manager_initializes_providers_independently() -> None:
         manager.registry.register(disabled, enabled=False)
         manager.register_queue("vllm", RuntimeRequestQueue())
         results = await manager.initialize()
-        assert results["ollama"] is RuntimeStatus.READY
+        assert results["ollama"] is RuntimeStatus.DEGRADED
         assert results["vllm"] is RuntimeStatus.DISABLED
+        unloaded = await manager.resource_status("ollama")
+        assert unloaded.service_ready and not unloaded.model_ready and not unloaded.inference_ready
+        binding = await manager.ensure_model_ready()
+        resource = await manager.resource_status("ollama")
+        assert binding.active_model == "qwen"
+        assert resource.active_model == "qwen"
+        assert resource.service_ready and resource.model_ready and resource.inference_ready
+        assert manager.registry.active_model("ollama") == "qwen"
+        await manager.shutdown()
+
+    asyncio.run(scenario())
+
+
+def test_concurrent_first_requests_share_one_model_activation() -> None:
+    async def scenario() -> None:
+        manager, _, transport = manager_fixture()
+        await manager.initialize()
+        first, second = await asyncio.gather(manager.ensure_model_ready(), manager.ensure_model_ready())
+        warmups = [call for call in transport.calls if call[1].endswith("/api/generate")]
+        assert first == second
+        assert len(warmups) == 1
         await manager.shutdown()
 
     asyncio.run(scenario())
@@ -79,12 +101,12 @@ def test_runtime_manager_executes_hybrid_router_local_selection_with_ollama() ->
     asyncio.run(scenario())
 
 
-def test_runtime_manager_unavailable_returns_execution_fallback_signal() -> None:
+def test_runtime_manager_recovers_stale_registry_state_before_execution() -> None:
     manager, _, _ = manager_fixture()
     manager.registry.set_state("ollama", RuntimeStatus.UNAVAILABLE)
     result = asyncio.run(manager.dispatch("ollama", request()))
-    assert result.fallback_requested
-    assert result.error is not None and result.error.code is RuntimeErrorCode.RUNTIME_UNAVAILABLE
+    assert result.status == "COMPLETED"
+    assert manager.registry.state("ollama") is RuntimeStatus.READY
 
 
 def test_runtime_manager_rejects_unsupported_capability() -> None:
@@ -100,7 +122,7 @@ def test_runtime_manager_prevents_recursive_fallback_and_duplicate_execution() -
     async def scenario() -> None:
         manager, _, _ = manager_fixture()
         manager.registry.set_state("ollama", RuntimeStatus.READY)
-        manager.registry.get("ollama").status = RuntimeStatus.READY  # type: ignore[attr-defined]
+        cast(OllamaRuntimeProvider, manager.registry.get("ollama")).status = RuntimeStatus.READY
         recursive = await manager.dispatch("ollama", request(attempted_runtimes=["ollama"]))
         assert recursive.error is not None and recursive.error.code is RuntimeErrorCode.REQUEST_REJECTED
         first = await manager.dispatch("ollama", request("same"))
@@ -126,7 +148,58 @@ def test_health_monitor_emits_only_state_transitions() -> None:
         provider = manager.registry.get("ollama")
         await manager.health_monitor.check_once(provider)
         await manager.health_monitor.check_once(provider)
-        assert transitions == ["ollama:READY"]
+        assert transitions == ["ollama:DEGRADED"]
+
+    asyncio.run(scenario())
+
+
+def test_health_check_preserves_verified_model_binding() -> None:
+    async def scenario() -> None:
+        manager, _, _ = manager_fixture()
+        await manager.initialize()
+        await manager.ensure_model_ready()
+        provider = manager.registry.get("ollama")
+        await manager.health_monitor.check_once(provider)
+        assert manager.registry.active_model("ollama") == "qwen"
+        resource = await manager.resource_status("ollama")
+        assert resource.inference_ready and resource.active_model == "qwen"
+        await manager.shutdown()
+
+    asyncio.run(scenario())
+
+
+def test_model_load_failure_is_reported_before_stream_starts() -> None:
+    async def scenario() -> None:
+        manager, _, transport = manager_fixture()
+        transport.routes[f"{BASE}/api/generate"] = RuntimeError("load failed")
+        await manager.initialize()
+        chunks = [chunk async for chunk in manager.generate_stream("ollama", request(stream=True))]
+        assert len(chunks) == 1
+        assert chunks[0].error is not None
+        assert chunks[0].error.code is RuntimeErrorCode.MODEL_LOAD_FAILED
+        assert chunks[0].error.code is not RuntimeErrorCode.STREAM_INTERRUPTED
+        assert not any(call[1].endswith("/api/chat") for call in transport.calls)
+        await manager.shutdown()
+
+    asyncio.run(scenario())
+
+
+def test_duplicate_stream_request_returns_without_deadlock() -> None:
+    async def scenario() -> None:
+        manager, _, _ = manager_fixture()
+        await manager.initialize()
+        await manager.ensure_model_ready()
+        first = [chunk async for chunk in manager.generate_stream("ollama", request("duplicate", stream=True))]
+        assert first == []
+
+        async def collect_duplicate() -> list[RuntimeStreamChunk]:
+            return [chunk async for chunk in manager.generate_stream("ollama", request("duplicate", stream=True))]
+
+        second = await asyncio.wait_for(collect_duplicate(), timeout=1)
+        assert len(second) == 1
+        error = second[0].error
+        assert error is not None and error.code is RuntimeErrorCode.QUEUE_FULL
+        await manager.shutdown()
 
     asyncio.run(scenario())
 
@@ -156,6 +229,21 @@ def test_all_optional_runtimes_unavailable_does_not_break_initialization() -> No
         assert states["ollama"] is RuntimeStatus.UNAVAILABLE
         assert states["vllm"] is RuntimeStatus.DISABLED
         assert states["transformers"] in {RuntimeStatus.UNAVAILABLE, RuntimeStatus.READY}
+        await manager.shutdown()
+
+    asyncio.run(scenario())
+
+
+def test_stream_rejects_missing_model_before_provider_stream_starts() -> None:
+    async def scenario() -> None:
+        manager, _, transport = manager_fixture()
+        transport.routes[f"{BASE}/api/tags"] = {"models": []}
+        await manager.initialize()
+        chunks = [chunk async for chunk in manager.generate_stream("ollama", request(stream=True))]
+        assert len(chunks) == 1
+        assert chunks[0].error is not None
+        assert chunks[0].error.code is RuntimeErrorCode.MODEL_NOT_INSTALLED
+        assert not any(call[1].endswith("/api/chat") for call in transport.calls)
         await manager.shutdown()
 
     asyncio.run(scenario())
@@ -205,6 +293,7 @@ def test_runtime_manager_graceful_shutdown() -> None:
         manager, _, _ = manager_fixture()
         await manager.initialize()
         await manager.shutdown()
-        assert manager.registry.get("ollama").status is RuntimeStatus.STOPPED  # type: ignore[attr-defined]
+        provider = cast(OllamaRuntimeProvider, manager.registry.get("ollama"))
+        assert provider.status is RuntimeStatus.STOPPED
 
     asyncio.run(scenario())

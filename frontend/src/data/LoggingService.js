@@ -23,7 +23,12 @@ export class LoggingService {
 
   /** @param {string} event @param {Record<string, unknown>} metadata @param {string} level */
   log(event, metadata = {}, level = "info") {
-    const entry = { event, level, ...metadata, createdAt: new Date().toISOString() };
+    const entry = {
+      event,
+      level,
+      ...metadata,
+      createdAt: new Date().toISOString(),
+    };
     if (!this.database.isReady) {
       this.buffer.push(entry);
       this.#saveBuffer();
@@ -58,7 +63,9 @@ export class LoggingService {
     try {
       const value = this.storage?.getItem(BUFFER_KEY);
       const parsed = value ? /** @type {unknown} */ (JSON.parse(value)) : [];
-      return Array.isArray(parsed) ? /** @type {typeof this.buffer} */ (parsed) : [];
+      return Array.isArray(parsed)
+        ? /** @type {typeof this.buffer} */ (parsed)
+        : [];
     } catch {
       return [];
     }

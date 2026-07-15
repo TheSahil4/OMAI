@@ -15,12 +15,19 @@ from app.backend.ai.schemas import (
     ModelStatus,
     RerankRequest,
     ResourceStatus,
+    RuntimeLoadRequest,
     TextRequest,
 )
 from app.backend.core.config import settings
 from app.backend.core.system_log import SystemLog
 from app.backend.runtime.bootstrap import get_runtime_manager
-from app.backend.runtime.contracts import PrivacyClassification, RuntimeGenerationRequest, RuntimeStatus
+from app.backend.runtime.contracts import (
+    PrivacyClassification,
+    RuntimeGenerationRequest,
+    RuntimeMessage,
+    RuntimeStatus,
+)
+from app.backend.runtime.manager import RuntimeReadinessError
 
 router = APIRouter(prefix="/api/v1/ai", tags=["ai"])
 system_log = SystemLog(__name__)
@@ -81,6 +88,11 @@ async def ai_health(service: str) -> ResourceStatus:
             estimated_vram_pressure=resource.estimated_vram_pressure,
             recent_latency_ms=resource.recent_latency_ms,
             can_accept=resource.can_accept,
+            service_ready=resource.service_ready,
+            model_ready=resource.model_ready,
+            inference_ready=resource.inference_ready,
+            provider_status=(resource.provider_status or resource.status).value,
+            model_status=resource.model_status.value,
             capabilities=tuple(capabilities),
         )
     adapters = get_adapters(health=True)
@@ -127,6 +139,21 @@ async def embeddings(request: BatchEmbeddingRequest) -> Mapping[str, Any]:
     return await _invoke("embedding", "/v1/embeddings", payload)
 
 
+@router.post("/runtime/{runtime_id}/ensure-ready")
+async def ensure_runtime_ready(runtime_id: str, request: RuntimeLoadRequest) -> Mapping[str, Any]:
+    manager = get_runtime_manager()
+    try:
+        binding = await manager.ensure_model_ready(runtime_id, request.model_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Unknown runtime") from exc
+    except RuntimeReadinessError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"code": exc.code.value, "message": str(exc), "runtime_id": runtime_id},
+        ) from exc
+    return binding.model_dump(mode="json")
+
+
 @router.post("/inference/{provider}")
 async def inference(provider: str, request: InferenceRequest) -> Mapping[str, Any]:
     if provider not in {"local", "cloud"}:
@@ -137,6 +164,7 @@ async def inference(provider: str, request: InferenceRequest) -> Mapping[str, An
             request_id=request.request_id,
             model_id=request.model or settings.ai_local_model,
             prompt=request.prompt,
+            messages=tuple(RuntimeMessage(role=message.role, content=message.content) for message in request.messages),
             system_prompt=request.system_prompt,
             temperature=request.temperature,
             top_p=request.top_p,
@@ -168,6 +196,7 @@ async def local_inference_stream(request: InferenceRequest) -> StreamingResponse
         request_id=request.request_id,
         model_id=request.model or settings.ai_local_model,
         prompt=request.prompt,
+        messages=tuple(RuntimeMessage(role=message.role, content=message.content) for message in request.messages),
         system_prompt=request.system_prompt,
         temperature=request.temperature,
         top_p=request.top_p,

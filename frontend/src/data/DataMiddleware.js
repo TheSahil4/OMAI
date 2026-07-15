@@ -8,7 +8,11 @@ export const DATA_STATES = Object.freeze({
   ERROR: "error",
 });
 
-export const LOADING_RESULT = Object.freeze({ state: DATA_STATES.LOADING, message: "Loading...", data: [] });
+export const LOADING_RESULT = Object.freeze({
+  state: DATA_STATES.LOADING,
+  message: "Loading...",
+  data: [],
+});
 
 export class DataMiddleware {
   /** @param {import("./DatabaseManager").DatabaseManager} database @param {{cloudSync?: import("./CloudSyncService").CloudSyncService | null}} options */
@@ -19,17 +23,36 @@ export class DataMiddleware {
     this.snapshot = { ...LOADING_RESULT };
     /** @type {Set<(snapshot: Record<string, unknown>) => void>} */
     this.observers = new Set();
-    this.onRestricted = () => this.#publish({ state: DATA_STATES.TEMPORARY, message: "Temporary local cache", data: [] });
-    database.addEventListener(DATABASE_EVENTS.STORAGE_RESTRICTED, this.onRestricted);
+    this.onRestricted = () =>
+      this.#publish({
+        state: DATA_STATES.TEMPORARY,
+        message: "Temporary local cache",
+        data: [],
+      });
+    database.addEventListener(
+      DATABASE_EVENTS.STORAGE_RESTRICTED,
+      this.onRestricted,
+    );
   }
 
   async initialize() {
     try {
       await this.database.initializeDatabase();
-      this.#publish({ state: this.database.isReadOnly ? DATA_STATES.TEMPORARY : DATA_STATES.READY, message: "Local data ready", data: [] });
+      this.#publish({
+        state: this.database.isReadOnly
+          ? DATA_STATES.TEMPORARY
+          : DATA_STATES.READY,
+        message: "Local data ready",
+        data: [],
+      });
       this.cloudSync?.start();
     } catch (error) {
-      this.#publish({ state: DATA_STATES.ERROR, message: "Local database unavailable", data: [], error });
+      this.#publish({
+        state: DATA_STATES.ERROR,
+        message: "Local database unavailable",
+        data: [],
+        error,
+      });
     }
     return this.snapshot;
   }
@@ -61,7 +84,12 @@ export class DataMiddleware {
   }
 
   /** @param {{id?: string, taskName: string, status?: string, payload?: unknown}} task */
-  async saveTask({ id = crypto.randomUUID(), taskName, status = TASK_STATUS.PENDING, payload = {} }) {
+  async saveTask({
+    id = crypto.randomUUID(),
+    taskName,
+    status = TASK_STATUS.PENDING,
+    payload = {},
+  }) {
     if (!this.database.isReady) return { ...LOADING_RESULT };
     const now = new Date().toISOString();
     await this.database.executeTransaction(
@@ -69,7 +97,15 @@ export class DataMiddleware {
        VALUES (?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET task_name=excluded.task_name, status=excluded.status,
        payload=excluded.payload, sync_status=excluded.sync_status, updated_at=excluded.updated_at`,
-      [id, taskName, status, JSON.stringify(payload), SYNC_STATUS.PENDING, now, now],
+      [
+        id,
+        taskName,
+        status,
+        JSON.stringify(payload),
+        SYNC_STATUS.PENDING,
+        now,
+        now,
+      ],
     );
     void this.cloudSync?.sync();
     return { state: DATA_STATES.READY, id };
@@ -82,14 +118,22 @@ export class DataMiddleware {
       "SELECT * FROM local_records WHERE (? IS NULL OR record_type = ?) ORDER BY updated_at DESC",
       [recordType ?? null, recordType ?? null],
     );
-    return { state: DATA_STATES.READY, data: result.rows.map((/** @type {Record<string, import("sql.js").SqlValue>} */ row) => ({
-      ...row,
-      data: /** @type {unknown} */ (JSON.parse(String(row.data))),
-    })) };
+    return {
+      state: DATA_STATES.READY,
+      data: result.rows.map(
+        (/** @type {Record<string, import("sql.js").SqlValue>} */ row) => ({
+          ...row,
+          data: /** @type {unknown} */ (JSON.parse(String(row.data))),
+        }),
+      ),
+    };
   }
 
   destroy() {
-    this.database.removeEventListener(DATABASE_EVENTS.STORAGE_RESTRICTED, this.onRestricted);
+    this.database.removeEventListener(
+      DATABASE_EVENTS.STORAGE_RESTRICTED,
+      this.onRestricted,
+    );
     this.cloudSync?.stop();
     this.observers.clear();
   }

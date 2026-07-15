@@ -3,7 +3,7 @@
 from enum import StrEnum
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class StrictModel(BaseModel):
@@ -28,6 +28,11 @@ class ResourceStatus(StrictModel):
     estimated_vram_pressure: float | None = Field(default=None, ge=0, le=1)
     recent_latency_ms: float | None = Field(default=None, ge=0)
     can_accept: bool = False
+    service_ready: bool = False
+    model_ready: bool = False
+    inference_ready: bool = False
+    provider_status: str | None = None
+    model_status: str = "UNKNOWN"
     capabilities: tuple[str, ...] = ()
 
 
@@ -56,9 +61,15 @@ class EmbeddingResponse(StrictModel):
     model: str
 
 
+class InferenceMessage(StrictModel):
+    role: Literal["user", "assistant", "system"]
+    content: str = Field(min_length=1, max_length=200_000)
+
+
 class InferenceRequest(StrictModel):
     request_id: str = Field(min_length=1, max_length=128)
-    prompt: str = Field(min_length=1, max_length=200_000)
+    prompt: str | None = Field(default=None, max_length=200_000)
+    messages: tuple[InferenceMessage, ...] = Field(default=(), max_length=100)
     model: str | None = Field(default=None, max_length=128)
     max_tokens: int = Field(default=1024, ge=1, le=8192)
     idempotent: bool = True
@@ -74,6 +85,16 @@ class InferenceRequest(StrictModel):
     privacy_classification: Literal["PUBLIC", "PRIVATE", "RESTRICTED"] = "PRIVATE"
     fallback_depth: int = Field(default=0, ge=0, le=3)
     attempted_runtimes: tuple[str, ...] = ()
+
+    @model_validator(mode="after")
+    def require_input(self) -> "InferenceRequest":
+        if not self.prompt and not self.messages:
+            raise ValueError("prompt or messages is required")
+        return self
+
+
+class RuntimeLoadRequest(StrictModel):
+    model_id: str | None = Field(default=None, min_length=1, max_length=128)
 
 
 class InferenceResponse(StrictModel):

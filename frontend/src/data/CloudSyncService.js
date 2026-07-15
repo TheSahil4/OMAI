@@ -26,7 +26,10 @@ export class CloudSyncService extends EventTarget {
     this.auth = auth;
     this.onlineTarget = onlineTarget;
     /** @type {string} */
-    this.state = firestore && auth ? CLOUD_SYNC_STATES.WAITING_FOR_AUTH : CLOUD_SYNC_STATES.LOCAL_ONLY;
+    this.state =
+      firestore && auth
+        ? CLOUD_SYNC_STATES.WAITING_FOR_AUTH
+        : CLOUD_SYNC_STATES.LOCAL_ONLY;
     /** @type {Promise<string> | null} */
     this.syncPromise = null;
     /** @type {(() => void) | null} */
@@ -40,7 +43,9 @@ export class CloudSyncService extends EventTarget {
     this.database.addEventListener(DATABASE_EVENTS.READY, this.onDatabaseReady);
     if (this.auth) {
       this.unsubscribeAuth = onIdTokenChanged(this.auth, (user) => {
-        this.#setState(user ? CLOUD_SYNC_STATES.OFFLINE : CLOUD_SYNC_STATES.WAITING_FOR_AUTH);
+        this.#setState(
+          user ? CLOUD_SYNC_STATES.OFFLINE : CLOUD_SYNC_STATES.WAITING_FOR_AUTH,
+        );
         if (user) void this.sync();
       });
     }
@@ -50,20 +55,28 @@ export class CloudSyncService extends EventTarget {
 
   stop() {
     this.onlineTarget.removeEventListener?.("online", this.onOnline);
-    this.database.removeEventListener(DATABASE_EVENTS.READY, this.onDatabaseReady);
+    this.database.removeEventListener(
+      DATABASE_EVENTS.READY,
+      this.onDatabaseReady,
+    );
     this.unsubscribeAuth?.();
   }
 
   sync() {
     if (this.syncPromise) return this.syncPromise;
-    this.syncPromise = this.#sync().finally(() => { this.syncPromise = null; });
+    this.syncPromise = this.#sync().finally(() => {
+      this.syncPromise = null;
+    });
     return this.syncPromise;
   }
 
   async #sync() {
-    if (!this.firestore || !this.auth) return this.#setState(CLOUD_SYNC_STATES.LOCAL_ONLY);
-    if (!this.auth.currentUser) return this.#setState(CLOUD_SYNC_STATES.WAITING_FOR_AUTH);
-    if (!this.onlineTarget.navigator?.onLine) return this.#setState(CLOUD_SYNC_STATES.OFFLINE);
+    if (!this.firestore || !this.auth)
+      return this.#setState(CLOUD_SYNC_STATES.LOCAL_ONLY);
+    if (!this.auth.currentUser)
+      return this.#setState(CLOUD_SYNC_STATES.WAITING_FOR_AUTH);
+    if (!this.onlineTarget.navigator?.onLine)
+      return this.#setState(CLOUD_SYNC_STATES.OFFLINE);
     if (!this.database.isReady) return this.state;
 
     this.#setState(CLOUD_SYNC_STATES.SYNCING);
@@ -74,11 +87,21 @@ export class CloudSyncService extends EventTarget {
           ["pending_sync"],
         );
         for (const row of result.rows) {
-          await setDoc(doc(this.firestore, "users", this.auth.currentUser.uid, source.collection, String(row.id)), {
-            ...row,
-            ownerId: this.auth.currentUser.uid,
-            syncedAt: serverTimestamp(),
-          }, { merge: true });
+          await setDoc(
+            doc(
+              this.firestore,
+              "users",
+              this.auth.currentUser.uid,
+              source.collection,
+              String(row.id),
+            ),
+            {
+              ...row,
+              ownerId: this.auth.currentUser.uid,
+              syncedAt: serverTimestamp(),
+            },
+            { merge: true },
+          );
           await this.database.executeTransaction(
             `UPDATE ${source.table} SET sync_status = ? WHERE id = ? AND updated_at = ?`,
             ["synced", String(row.id), String(row.updated_at)],
@@ -95,7 +118,9 @@ export class CloudSyncService extends EventTarget {
   /** @param {string} state @param {unknown} [error] */
   #setState(state, error) {
     this.state = state;
-    this.dispatchEvent(new CustomEvent("syncStateChanged", { detail: { state, error } }));
+    this.dispatchEvent(
+      new CustomEvent("syncStateChanged", { detail: { state, error } }),
+    );
     return state;
   }
 }

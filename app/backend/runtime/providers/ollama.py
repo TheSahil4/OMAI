@@ -66,7 +66,7 @@ class OllamaRuntimeProvider(RuntimeProvider):
         try:
             health = await self.transport.request_json("GET", self._url("/api/version"), timeout_seconds=2)
             self.version = str(health.get("version")) if health.get("version") is not None else None
-            self.status = RuntimeStatus.READY
+            self.status = RuntimeStatus.DEGRADED
             self.system_log.event("runtime_initialized", metadata={"runtime_id": self.runtime_id})
         except Exception as exc:
             self.status = RuntimeStatus.UNAVAILABLE
@@ -83,7 +83,7 @@ class OllamaRuntimeProvider(RuntimeProvider):
             return await self.get_resource_status()
         try:
             await self.transport.request_json("GET", self._url("/api/version"), timeout_seconds=2)
-            self.status = RuntimeStatus.READY
+            self.status = RuntimeStatus.READY if self._model_ready() else RuntimeStatus.DEGRADED
         except Exception:
             self.status = RuntimeStatus.UNAVAILABLE
         return await self.get_resource_status()
@@ -111,14 +111,23 @@ class OllamaRuntimeProvider(RuntimeProvider):
             await self.transport.request_json(
                 "POST",
                 self._url("/api/generate"),
-                payload={"model": model_id, "prompt": "", "keep_alive": self.configuration.idle_unload_ms / 1_000},
-                timeout_seconds=self.configuration.request_timeout_ms / 1_000,
+                payload={
+                    "model": model_id,
+                    "prompt": "",
+                    "stream": False,
+                    "keep_alive": self.configuration.idle_unload_ms / 1_000,
+                },
+                timeout_seconds=self.configuration.model_load_timeout_ms / 1_000,
             )
             self.active_model = model_id
+            self.status = RuntimeStatus.READY
             await self.model_manager.mark_ready(model_id)
             self.system_log.event("model_loaded", metadata={"runtime_id": self.runtime_id, "model_id": model_id})
             return info.model_copy(update={"status": RuntimeModelStatus.READY})
         except Exception:
+            if self.active_model == model_id:
+                self.active_model = None
+            self.status = RuntimeStatus.DEGRADED
             await self.model_manager.unload(model_id)
             raise
 
@@ -231,6 +240,8 @@ class OllamaRuntimeProvider(RuntimeProvider):
                 request_id=request.request_id,
                 default_code=RuntimeErrorCode.STREAM_INTERRUPTED,
             )
+            if sequence > 0 and error.code is not RuntimeErrorCode.REQUEST_CANCELLED:
+                error = error.model_copy(update={"code": RuntimeErrorCode.STREAM_INTERRUPTED, "retryable": True})
             yield RuntimeStreamChunk(
                 request_id=request.request_id,
                 runtime=self.runtime_id,
@@ -256,13 +267,21 @@ class OllamaRuntimeProvider(RuntimeProvider):
         return self._capabilities
 
     async def get_resource_status(self) -> RuntimeResourceStatus:
+        service_ready = self.status in {RuntimeStatus.READY, RuntimeStatus.DEGRADED, RuntimeStatus.BUSY}
+        model_ready = self._model_ready()
+        inference_ready = service_ready and model_ready and self.status is RuntimeStatus.READY
         return RuntimeResourceStatus(
             runtime_id=self.runtime_id,
             status=self.status,
             active_model=self.active_model,
             max_concurrency=self.configuration.max_concurrency,
             max_queue_size=self.configuration.max_queue_size,
-            can_accept=self.status is RuntimeStatus.READY,
+            can_accept=inference_ready,
+            service_ready=service_ready,
+            model_ready=model_ready,
+            inference_ready=inference_ready,
+            provider_status=self.status,
+            model_status=RuntimeModelStatus.READY if model_ready else RuntimeModelStatus.UNLOADED,
             recent_latency_ms=self.recent_latency_ms,
             capabilities=self._capabilities,
         )
@@ -295,10 +314,17 @@ class OllamaRuntimeProvider(RuntimeProvider):
     def _on_model_state(self, model_id: str, status: ModelStatus) -> None:
         if status is ModelStatus.UNLOADED and self.active_model == model_id:
             self.active_model = None
+            self.status = RuntimeStatus.DEGRADED
         self.system_log.event(
             "model_lifecycle_transition",
             metadata={"runtime_id": self.runtime_id, "model_id": model_id, "status": status},
         )
+
+    def _model_ready(self) -> bool:
+        model_id = self.configuration.model
+        if not model_id or self.active_model != model_id or not self.model_manager.contains(model_id):
+            return False
+        return self.model_manager.status(model_id).service_status is ModelStatus.READY
 
     def _url(self, path: str) -> str:
         return f"{str(self.configuration.base_url).rstrip('/')}{path}"

@@ -5,7 +5,10 @@ export const TASK_STATUS = Object.freeze({
   FAILED: "failed",
 });
 
-export const SYNC_STATUS = Object.freeze({ PENDING: "pending_sync", SYNCED: "synced" });
+export const SYNC_STATUS = Object.freeze({
+  PENDING: "pending_sync",
+  SYNCED: "synced",
+});
 
 export const migrations = Object.freeze([
   {

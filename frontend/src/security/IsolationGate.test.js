@@ -11,7 +11,9 @@ describe("IsolationGate fallback", () => {
     const gate = createIsolationGate({ workerFactory: unavailableWorker });
     if (!("state" in gate)) throw new Error("Expected sandbox fallback");
     expect(gate.state).toBe(SANDBOX_UNAVAILABLE);
-    await expect(gate.safeExecute({ operation: "inspect", input: { value: 1 } })).resolves.toMatchObject({
+    await expect(
+      gate.safeExecute({ operation: "inspect", input: { value: 1 } }),
+    ).resolves.toMatchObject({
       mode: "read-only-simulation",
       readOnly: true,
     });
@@ -20,6 +22,8 @@ describe("IsolationGate fallback", () => {
   it("refuses terminal or script execution", async () => {
     const gate = createIsolationGate({ workerFactory: unavailableWorker });
     if (!("state" in gate)) throw new Error("Expected sandbox fallback");
-    await expect(gate.safeExecute({ operation: "shell", input: "rm -rf /" })).rejects.toThrow("allowlisted");
+    await expect(
+      gate.safeExecute({ operation: "shell", input: "rm -rf /" }),
+    ).rejects.toThrow("allowlisted");
   });
 });

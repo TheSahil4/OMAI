@@ -1,4 +1,12 @@
-export type AIServiceState = "UNAVAILABLE" | "UNLOADED" | "LOADING" | "READY" | "BUSY" | "DEGRADED" | "ERROR" | "UNLOADING";
+export type AIServiceState =
+  | "UNAVAILABLE"
+  | "UNLOADED"
+  | "LOADING"
+  | "READY"
+  | "BUSY"
+  | "DEGRADED"
+  | "ERROR"
+  | "UNLOADING";
 
 export interface ResourceStatus {
   service_status: AIServiceState;

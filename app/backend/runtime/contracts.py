@@ -197,9 +197,25 @@ class RuntimeResourceStatus(RuntimeModel):
     max_queue_size: int = Field(default=0, ge=0)
     max_concurrency: int = Field(default=1, ge=1)
     can_accept: bool = False
+    service_ready: bool = False
+    model_ready: bool = False
+    inference_ready: bool = False
+    provider_status: RuntimeStatus | None = None
+    model_status: RuntimeModelStatus = RuntimeModelStatus.UNKNOWN
     estimated_vram_pressure: float | None = Field(default=None, ge=0, le=1)
     recent_latency_ms: float | None = Field(default=None, ge=0)
     capabilities: tuple[RuntimeCapability, ...] = ()
+
+
+class RuntimeModelBinding(RuntimeModel):
+    runtime_id: str
+    active_model: str
+    status: RuntimeStatus
+    provider_status: RuntimeStatus
+    model_status: RuntimeModelStatus
+    service_ready: bool
+    model_ready: bool
+    inference_ready: bool
 
 
 class RuntimeConfiguration(RuntimeModel):
@@ -208,6 +224,7 @@ class RuntimeConfiguration(RuntimeModel):
     base_url: HttpUrl | None = None
     model: str | None = None
     request_timeout_ms: int = Field(default=45_000, ge=100)
+    model_load_timeout_ms: int = Field(default=120_000, ge=100)
     max_concurrency: int = Field(default=1, ge=1, le=32)
     max_queue_size: int = Field(default=8, ge=0, le=1_000)
     queue_timeout_ms: int = Field(default=30_000, ge=100)
