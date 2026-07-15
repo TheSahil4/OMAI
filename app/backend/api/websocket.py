@@ -54,8 +54,15 @@ async def task_events_socket(
         with contextlib.suppress(RuntimeError):
             await websocket.close(code=status.WS_1011_INTERNAL_ERROR)
     finally:
-        await event_stream.aclose()
-        await bus.close()
+        # Gracefully close resources even when initialization or disconnect
+        # handling completed only partially.
+        with contextlib.suppress(Exception):
+            if "event_stream" in locals() and event_stream:
+                await event_stream.aclose()
+
+        with contextlib.suppress(Exception):
+            if "bus" in locals() and bus:
+                await bus.close()
 
 
 async def _serve_connection(websocket: WebSocket, events: AsyncIterator[TaskEvent]) -> None:
