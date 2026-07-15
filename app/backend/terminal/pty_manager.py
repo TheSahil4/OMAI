@@ -3,6 +3,8 @@
 import os
 import selectors
 import shutil
+import signal
+import time
 from contextlib import suppress
 from types import TracebackType
 
@@ -68,17 +70,41 @@ class PTYManager:
             dimensions,
         )
 
-    def close(self) -> None:
-        """Release the PTY and reap its child process when possible."""
-        if self.master_fd is not None:
+    def close(self, timeout_seconds: float = 2.0) -> None:
+        """Close the PTY, terminate its process group, and reap the child."""
+        if timeout_seconds < 0:
+            raise ValueError("timeout_seconds cannot be negative")
+
+        master_fd, pid = self.master_fd, self.pid
+        self.master_fd = None
+        self.pid = None
+
+        if master_fd is not None:
             with suppress(KeyError):
-                self.selector.unregister(self.master_fd)
-            os.close(self.master_fd)
-            self.master_fd = None
-        if self.pid is not None:
-            with suppress(ChildProcessError):
-                os.waitpid(self.pid, os.WNOHANG)  # type: ignore[attr-defined]
-            self.pid = None
+                self.selector.unregister(master_fd)
+            with suppress(OSError):
+                os.close(master_fd)
+
+        if pid is None or os.name != "posix":
+            return
+
+        with suppress(ProcessLookupError):
+            os.killpg(pid, signal.SIGHUP)  # type: ignore[attr-defined]
+
+        deadline = time.monotonic() + timeout_seconds
+        while time.monotonic() < deadline:
+            try:
+                completed_pid, _ = os.waitpid(pid, os.WNOHANG)  # type: ignore[attr-defined]
+            except ChildProcessError:
+                return
+            if completed_pid == pid:
+                return
+            time.sleep(0.05)
+
+        with suppress(ProcessLookupError):
+            os.killpg(pid, signal.SIGKILL)  # type: ignore[attr-defined]
+        with suppress(ChildProcessError):
+            os.waitpid(pid, 0)
 
     def _require_terminal(self) -> int:
         if self.master_fd is None:

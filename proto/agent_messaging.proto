@@ -53,3 +53,16 @@ message AgentHeartbeat {
   int64 timestamp = 4;
   string current_status_message = 5;
 }
+
+// Acknowledges receipt of an agent heartbeat by the orchestration service.
+message HeartbeatAcknowledgement {
+  string agent_id = 1;
+  bool accepted = 2;
+  int64 timestamp = 3;
+}
+
+// Versioned RPC boundary between the orchestrator and execution agents.
+service AgentExecutionService {
+  rpc ExecuteTask(AgentTaskRequest) returns (AgentTaskResponse);
+  rpc ReportHeartbeat(AgentHeartbeat) returns (HeartbeatAcknowledgement);
+}

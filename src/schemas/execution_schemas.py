@@ -1,7 +1,6 @@
 from enum import Enum
-from typing import Any
 
-from pydantic import Field, field_validator
+from pydantic import Field, JsonValue, field_validator
 
 from src.schemas.base_models import OMAIBaseModel, OMAITrackedModel
 
@@ -20,6 +19,16 @@ class SecurityGuardrails(OMAIBaseModel):
     allow_file_system_write: bool = Field(default=False, description="Whether the agent can write to the disk.")
     max_memory_mb: int = Field(default=512, ge=128, le=8192, description="Maximum memory allocation in MB.")
     max_execution_time_sec: int = Field(default=60, ge=1, le=3600, description="Maximum allowed execution time.")
+    max_output_bytes: int = Field(
+        default=1_048_576,
+        ge=1_024,
+        le=104_857_600,
+        description="Maximum bytes retained from execution output.",
+    )
+    allowed_commands: tuple[str, ...] = Field(
+        default_factory=tuple,
+        description="Explicit executable allowlist; an empty allowlist denies terminal execution.",
+    )
 
 
 class AgentExecutionRequest(OMAITrackedModel):
@@ -29,7 +38,7 @@ class AgentExecutionRequest(OMAITrackedModel):
     instruction: str = Field(
         ..., min_length=10, max_length=10000, description="The explicit instruction for the agent."
     )
-    context_variables: dict[str, Any] = Field(
+    context_variables: dict[str, JsonValue] = Field(
         default_factory=dict,
         description="Validated runtime variables mapped to the task.",
     )
@@ -44,12 +53,12 @@ class AgentExecutionRequest(OMAITrackedModel):
 
     @field_validator("instruction")
     @classmethod
-    def validate_instruction_no_prompt_injection(cls, v: str) -> str:
-        """Perform a basic heuristic check for prompt injection patterns."""
+    def screen_obvious_control_language(cls, v: str) -> str:
+        """Reject obvious control-language abuse before policy enforcement."""
         forbidden_phrases = ["ignore previous instructions", "system prompt", "bypass rules"]
         v_lower = v.lower()
 
         if any(phrase in v_lower for phrase in forbidden_phrases):
-            raise ValueError("Potential prompt injection detected in instructions.")
+            raise ValueError("Instruction contains prohibited control language.")
 
         return v
