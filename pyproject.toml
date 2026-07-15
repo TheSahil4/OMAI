@@ -8,7 +8,10 @@ version = "0.1.0"
 description = "OMAI: Modular AI Operating System"
 authors = ["AI Engineering Team <team@omai.dev>"]
 readme = "README.md"
-packages = [{ include = "src" }]
+packages = [
+    { include = "app" },
+    { include = "src" },
+]
 
 [tool.poetry.dependencies]
 python = ">=3.11,<3.15"
@@ -32,10 +35,13 @@ strict = true
 disallow_untyped_defs = true
 warn_return_any = true
 warn_unused_ignores = true
+explicit_package_bases = true
+exclude = ["^src/.*_pb2(_grpc)?\\.py$"]
 
 [tool.ruff]
 line-length = 120
 target-version = "py311"
+extend-exclude = ["src/*_pb2.py", "src/*_pb2_grpc.py"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "N", "W", "UP", "B", "A", "C4", "SIM", "PLC", "PLE", "PLW"]
