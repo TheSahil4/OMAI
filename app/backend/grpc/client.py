@@ -32,9 +32,7 @@ class AgentExecutionClient:
         response = await self._stub.ExecuteTask(request, timeout=timeout)
         return cast(messages.AgentTaskResponse, response)
 
-    async def report_heartbeat(
-        self, heartbeat: messages.AgentHeartbeat
-    ) -> messages.HeartbeatAcknowledgement:
+    async def report_heartbeat(self, heartbeat: messages.AgentHeartbeat) -> messages.HeartbeatAcknowledgement:
         """Report agent health to the orchestration service."""
         response = await self._stub.ReportHeartbeat(heartbeat, timeout=10)
         return cast(messages.HeartbeatAcknowledgement, response)

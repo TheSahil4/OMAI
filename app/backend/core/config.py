@@ -3,7 +3,7 @@
 from pathlib import Path
 from typing import Literal, Self
 
-from pydantic import RedisDsn, SecretStr, model_validator
+from pydantic import Field, RedisDsn, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -67,6 +67,37 @@ class Settings(BaseSettings):
     runtime_transformers_allow_remote_code: bool = False
     runtime_transformers_allowed_models: str = ""
     runtime_transformers_revisions: str = ""
+    orchestration_enabled: bool = True
+    orchestration_default_timeout_ms: int = Field(default=120_000, ge=1_000, le=600_000)
+    orchestration_max_steps: int = Field(default=8, ge=1, le=32)
+    orchestration_max_retries: int = Field(default=2, ge=0, le=5)
+    memory_mem0_enabled: bool = True
+    memory_mem0_cache_directory: Path = Path(".cache/mem0")
+    memory_mem0_llm_provider: Literal["ollama"] = "ollama"
+    memory_mem0_llm_model: str = "qwen2.5-coder:7b-instruct"
+    memory_mem0_ollama_base_url: str = "http://127.0.0.1:11434"
+    memory_mem0_embedding_url: str = "http://127.0.0.1:8003"
+    memory_mem0_embedding_model: str = "BAAI/bge-small-en-v1.5"
+    memory_mem0_embedding_dimension: int = Field(default=384, ge=1, le=65_536)
+    memory_mem0_request_timeout_seconds: float = Field(default=60.0, gt=0, le=600)
+    memory_mem0_max_sync_attempts: int = Field(default=3, ge=1, le=20)
+    memory_neo4j_uri: str | None = None
+    memory_neo4j_username: str | None = None
+    memory_neo4j_password: SecretStr | None = None
+    memory_neo4j_database: str = "neo4j"
+    memory_initialization_timeout_seconds: float = Field(default=5.0, gt=0, le=60)
+    memory_cache_limit: int = Field(default=1_000, ge=1, le=100_000)
+    memory_sqlite_path: Path = Path(".data/memory.sqlite3")
+    memory_sqlite_max_records: int = Field(default=10_000, ge=100, le=1_000_000)
+    embedding_host: str = "127.0.0.1"
+    embedding_port: int = Field(default=8003, ge=1, le=65_535)
+    embedding_model_id: str = "BAAI/bge-small-en-v1.5"
+    embedding_device: Literal["cpu", "cuda"] = "cpu"
+    embedding_cache_directory: Path = Path(".cache/huggingface")
+    embedding_local_files_only: bool = True
+    embedding_max_batch_size: int = Field(default=8, ge=1, le=64)
+    embedding_load_timeout_seconds: float = Field(default=120.0, gt=0, le=600)
+    embedding_request_timeout_seconds: float = Field(default=60.0, gt=0, le=600)
 
     model_config = SettingsConfigDict(
         env_file=".env",

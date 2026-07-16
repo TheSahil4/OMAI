@@ -101,10 +101,12 @@ class AgentExecutionService(services.AgentExecutionServiceServicer):
 
 
 def _protobuf_event_type(event_type: EventType) -> int:
-    return int({
-        EventType.STATUS: messages.TaskEvent.EVENT_TYPE_STATUS,
-        EventType.TOKEN_USAGE: messages.TaskEvent.EVENT_TYPE_TOKEN_USAGE,
-        EventType.OUTPUT: messages.TaskEvent.EVENT_TYPE_OUTPUT,
-        EventType.ERROR: messages.TaskEvent.EVENT_TYPE_ERROR,
-        EventType.COMPLETED: messages.TaskEvent.EVENT_TYPE_COMPLETED,
-    }[event_type])
+    return int(
+        {
+            EventType.STATUS: messages.TaskEvent.EVENT_TYPE_STATUS,
+            EventType.TOKEN_USAGE: messages.TaskEvent.EVENT_TYPE_TOKEN_USAGE,
+            EventType.OUTPUT: messages.TaskEvent.EVENT_TYPE_OUTPUT,
+            EventType.ERROR: messages.TaskEvent.EVENT_TYPE_ERROR,
+            EventType.COMPLETED: messages.TaskEvent.EVENT_TYPE_COMPLETED,
+        }[event_type]
+    )

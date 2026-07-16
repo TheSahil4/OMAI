@@ -6,7 +6,7 @@ import warnings
 
 from src import agent_messaging_pb2 as agent__messaging__pb2
 
-GRPC_GENERATED_VERSION = '1.82.1'
+GRPC_GENERATED_VERSION = '1.81.1'
 GRPC_VERSION = grpc.__version__
 _version_not_supported = False
 
