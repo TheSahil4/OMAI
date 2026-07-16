@@ -1,5 +1,6 @@
 """FastAPI entry point for the OMAI backend."""
 
+import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Annotated, cast
@@ -14,11 +15,13 @@ from starlette.responses import Response
 from app.backend.api.ai import router as ai_router
 from app.backend.api.memory import router as memory_router
 from app.backend.api.orchestration import router as orchestration_router
+from app.backend.api.rag import router as rag_router
 from app.backend.api.websocket import router as websocket_router
 from app.backend.core.config import settings
 from app.backend.core.system_log import SystemLog
 from app.backend.memory.bootstrap import get_memory_service
 from app.backend.orchestration.bootstrap import get_agent_orchestrator
+from app.backend.rag.bootstrap import get_rag_service
 from app.backend.runtime.bootstrap import get_runtime_manager
 from app.backend.worker.tasks import ping
 
@@ -32,9 +35,14 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     await manager.initialize()
     memory = get_memory_service()
     await memory.start_background()
+    rag_task = asyncio.create_task(get_rag_service().initialize(), name="rag-initialize")
     yield
     await get_agent_orchestrator().shutdown()
     await memory.shutdown()
+    if not rag_task.done():
+        rag_task.cancel()
+    await asyncio.gather(rag_task, return_exceptions=True)
+    await get_rag_service().shutdown()
     await manager.shutdown()
 
 
@@ -50,6 +58,7 @@ app.include_router(websocket_router)
 app.include_router(ai_router)
 app.include_router(orchestration_router)
 app.include_router(memory_router)
+app.include_router(rag_router)
 
 
 @app.middleware("http")

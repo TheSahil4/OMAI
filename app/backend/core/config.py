@@ -98,6 +98,26 @@ class Settings(BaseSettings):
     embedding_max_batch_size: int = Field(default=8, ge=1, le=64)
     embedding_load_timeout_seconds: float = Field(default=120.0, gt=0, le=600)
     embedding_request_timeout_seconds: float = Field(default=60.0, gt=0, le=600)
+    rag_enabled: bool = True
+    rag_qdrant_url: str = "http://127.0.0.1:6333"
+    rag_collection_name: str = "omai_documents"
+    rag_vector_dimension: int = Field(default=384, ge=1, le=65_536)
+    rag_chunk_size: int = Field(default=1_200, ge=100, le=20_000)
+    rag_chunk_overlap: int = Field(default=150, ge=0, le=5_000)
+    rag_min_chunk_size: int = Field(default=40, ge=1, le=2_000)
+    rag_max_file_bytes: int = Field(default=20_971_520, ge=1_024, le=536_870_912)
+    rag_embedding_batch_size: int = Field(default=8, ge=1, le=64)
+    rag_embedding_timeout_seconds: float = Field(default=60.0, gt=0, le=600)
+    rag_embedding_max_retries: int = Field(default=3, ge=0, le=10)
+    rag_ingestion_queue_size: int = Field(default=32, ge=1, le=1_000)
+    rag_ingestion_workers: int = Field(default=2, ge=1, le=8)
+    rag_state_path: Path = Path(".data/rag.sqlite3")
+    rag_approved_roots: str = "."
+    rag_max_context_characters: int = Field(default=20_000, ge=1_000, le=200_000)
+
+    @property
+    def parsed_rag_approved_roots(self) -> list[Path]:
+        return [Path(value.strip()).resolve() for value in self.rag_approved_roots.split(",") if value.strip()]
 
     model_config = SettingsConfigDict(
         env_file=".env",

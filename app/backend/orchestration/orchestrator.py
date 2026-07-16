@@ -28,6 +28,7 @@ from app.backend.orchestration.contracts import (
     OrchestrationResult,
     OrchestrationStatus,
 )
+from app.backend.rag.service import RAGService
 from app.backend.runtime.manager import RuntimeManager
 
 
@@ -43,6 +44,7 @@ class AgentOrchestrator:
         runtime_manager: RuntimeManager,
         *,
         memory_service: MemoryService | None = None,
+        rag_service: RAGService | None = None,
         system_log: SystemLog | None = None,
     ) -> None:
         self.runtime_manager = runtime_manager
@@ -53,7 +55,7 @@ class AgentOrchestrator:
         self._agents: dict[AgentRole, RuntimeBackedAgent] = {
             AgentRole.COORDINATOR: CoordinatorAgent(runtime_manager, self.system_log),
             AgentRole.PLANNER: PlannerAgent(runtime_manager, self.system_log),
-            AgentRole.RESEARCH: ResearchAgent(runtime_manager, self.system_log),
+            AgentRole.RESEARCH: ResearchAgent(runtime_manager, self.system_log, rag_service),
             AgentRole.CODING: CodingAgent(runtime_manager, self.system_log),
             AgentRole.MEMORY: MemoryAgent(runtime_manager, self.system_log, memory_service),
             AgentRole.TOOL_EXECUTION: ToolExecutionAgent(runtime_manager, self.system_log),

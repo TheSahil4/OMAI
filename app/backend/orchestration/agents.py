@@ -6,6 +6,8 @@ from time import monotonic
 from app.backend.core.system_log import SystemLog
 from app.backend.memory.service import MemoryService
 from app.backend.orchestration.contracts import AgentOutput, AgentRole, OrchestrationRequest
+from app.backend.rag.contracts import RAGSearchRequest
+from app.backend.rag.service import RAGService
 from app.backend.runtime.contracts import PrivacyClassification, RuntimeGenerationRequest, RuntimeMessage
 from app.backend.runtime.manager import RuntimeManager
 
@@ -98,8 +100,31 @@ class PlannerAgent(RuntimeBackedAgent):
 
 
 class ResearchAgent(RuntimeBackedAgent):
-    def __init__(self, manager: RuntimeManager, system_log: SystemLog) -> None:
+    def __init__(self, manager: RuntimeManager, system_log: SystemLog, rag_service: RAGService | None = None) -> None:
         super().__init__(AgentRole.RESEARCH, manager, system_log)
+        self.rag_service = rag_service
+
+    async def execute(
+        self,
+        request: OrchestrationRequest,
+        *,
+        runtime_id: str,
+        model_id: str,
+        context: str = "",
+    ) -> AgentOutput:
+        if self.rag_service is not None:
+            results = await self.rag_service.retrieve(
+                RAGSearchRequest(
+                    query=request.prompt,
+                    user_id=request.user_id,
+                    session_id=request.session_id,
+                    limit=6,
+                )
+            )
+            rag_context = self.rag_service.build_context(results)
+            if rag_context:
+                context = f"{context}\nIndexed document context:\n{rag_context}"
+        return await super().execute(request, runtime_id=runtime_id, model_id=model_id, context=context)
 
 
 class CodingAgent(RuntimeBackedAgent):

@@ -20,6 +20,8 @@ from app.backend.ai.schemas import (
 )
 from app.backend.core.config import settings
 from app.backend.core.system_log import SystemLog
+from app.backend.rag.bootstrap import get_rag_service
+from app.backend.rag.contracts import RAGSearchRequest
 from app.backend.runtime.bootstrap import get_runtime_manager
 from app.backend.runtime.contracts import (
     PrivacyClassification,
@@ -192,12 +194,27 @@ async def inference(provider: str, request: InferenceRequest) -> Mapping[str, An
 
 @router.post("/inference/local/stream")
 async def local_inference_stream(request: InferenceRequest) -> StreamingResponse:
+    system_prompt = request.system_prompt
+    if request.metadata.get("rag_mode") is True:
+        user_id = str(request.metadata.get("user_id", "control-plane-user"))
+        session_id = str(request.metadata.get("session_id", "control-plane"))
+        query = request.messages[-1].content if request.messages else request.prompt or ""
+        results = await get_rag_service().retrieve(
+            RAGSearchRequest(query=query.removeprefix("@docs").strip(), user_id=user_id, session_id=session_id, limit=6)
+        )
+        context = get_rag_service().build_context(results)
+        citations = get_rag_service().cite_sources(results)
+        if context:
+            system_prompt = (
+                f"{system_prompt or ''}\nAnswer using the indexed document context. Cite source filenames.\n{context}\n"
+                f"Source metadata: {json.dumps(citations)}"
+            )
     runtime_request = RuntimeGenerationRequest(
         request_id=request.request_id,
         model_id=request.model or settings.ai_local_model,
         prompt=request.prompt,
         messages=tuple(RuntimeMessage(role=message.role, content=message.content) for message in request.messages),
-        system_prompt=request.system_prompt,
+        system_prompt=system_prompt,
         temperature=request.temperature,
         top_p=request.top_p,
         max_tokens=request.max_tokens,

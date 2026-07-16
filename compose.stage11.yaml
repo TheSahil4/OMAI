@@ -20,7 +20,25 @@ services:
       timeout: 5s
       retries: 12
       start_period: 30s
+  qdrant:
+    image: qdrant/qdrant:v1.15.5
+    container_name: omai-qdrant
+    restart: unless-stopped
+    environment:
+      QDRANT__TELEMETRY_DISABLED: "true"
+    ports:
+      - "127.0.0.1:6333:6333"
+      - "127.0.0.1:6334:6334"
+    volumes:
+      - omai_qdrant_data:/qdrant/storage
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c ': > /dev/tcp/127.0.0.1/6333'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
 
 volumes:
   omai_neo4j_data:
   omai_neo4j_logs:
+  omai_qdrant_data:

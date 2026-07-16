@@ -111,7 +111,12 @@ export class ChatService implements ChatServiceContract {
       messages: request.messages,
       stream: decision.provider === "local",
       idempotent: true,
-      metadata: request.metadata,
+      metadata: {
+        ...request.metadata,
+        rag_mode: lastUserMessage.content.trimStart().startsWith("@docs"),
+        user_id: "control-plane-user",
+        session_id: "control-plane",
+      },
       privacy_classification: "PRIVATE",
     };
     if (decision.provider === "local") {
