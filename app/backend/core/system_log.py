@@ -15,6 +15,9 @@ _SENSITIVE_KEYS = {
     "secret",
     "system_prompt",
     "token",
+    "value",
+    "text",
+    "clipboard",
 }
 
 

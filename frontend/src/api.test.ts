@@ -1,8 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { AIRequestError, requestAIStream } from "./api";
+import {
+  AIRequestError,
+  requestAIStream,
+  watchBackendHealth,
+  type BackendConnectionState,
+} from "./api";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe("requestAIStream", () => {
   it("preserves a normalized error thrown by the chunk consumer", async () => {
@@ -36,5 +44,46 @@ describe("requestAIStream", () => {
         code: "STREAM_INTERRUPTED",
       }),
     );
+  });
+});
+
+describe("watchBackendHealth", () => {
+  it("treats bounded startup failures as starting and recovers automatically", async () => {
+    vi.useFakeTimers();
+    const states: BackendConnectionState[] = [];
+    const fetchHealth = vi
+      .fn<() => Promise<{ status: "ok" }>>()
+      .mockRejectedValueOnce(new Error("starting"))
+      .mockRejectedValueOnce(new Error("starting"))
+      .mockResolvedValue({ status: "ok" });
+
+    const stop = watchBackendHealth((state) => states.push(state), {
+      fetchHealth,
+      onlineIntervalMs: 10_000,
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(1_000);
+    await vi.advanceTimersByTimeAsync(2_000);
+
+    expect(states).toEqual([
+      "checking",
+      "starting",
+      "starting",
+      "connected",
+    ]);
+    stop();
+  });
+
+  it("stops retry timers cleanly", async () => {
+    vi.useFakeTimers();
+    const fetchHealth = vi
+      .fn<() => Promise<{ status: "ok" }>>()
+      .mockRejectedValue(new Error("offline"));
+    const stop = watchBackendHealth(() => undefined, { fetchHealth });
+    await vi.advanceTimersByTimeAsync(0);
+    stop();
+    const calls = fetchHealth.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(fetchHealth).toHaveBeenCalledTimes(calls);
   });
 });

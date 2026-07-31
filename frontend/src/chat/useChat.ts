@@ -34,7 +34,12 @@ export interface ChatController {
   setInput(this: void, value: string): void;
   open(this: void): void;
   close(this: void): void;
-  sendMessage(this: void, text?: string): Promise<void>;
+  sendMessage(
+    this: void,
+    text?: string,
+    source?: "control-plane-chat" | "voice-chat",
+    onText?: (text: string) => void,
+  ): Promise<string | null>;
   cancel(this: void): void;
   reconnect(this: void): Promise<void>;
   retry(this: void, messageId: string): Promise<void>;
@@ -119,10 +124,14 @@ export function useChat(serviceOverride?: ChatServiceContract): ChatController {
   }, []);
 
   const sendMessage = useCallback(
-    async (textOverride?: string) => {
+    async (
+      textOverride?: string,
+      source: "control-plane-chat" | "voice-chat" = "control-plane-chat",
+      onText?: (text: string) => void,
+    ) => {
       const text = (textOverride ?? input).trim();
       if (!text || text.length > MAX_INPUT_LENGTH || activeRef.current !== null)
-        return;
+        return null;
       if (
         connection === "SANDBOX" ||
         connection === "DISCONNECTED" ||
@@ -132,7 +141,7 @@ export function useChat(serviceOverride?: ChatServiceContract): ChatController {
         setUserError(
           "AI responses are unavailable. Your message is preserved for retry.",
         );
-        return;
+        return null;
       }
 
       const requestId = crypto.randomUUID();
@@ -159,7 +168,7 @@ export function useChat(serviceOverride?: ChatServiceContract): ChatController {
         .filter(
           (message) => message.role !== "system" && message.status !== "failed",
         )
-        .slice(-20)
+        .slice(source === "voice-chat" ? -6 : -20)
         .map(({ role, content }) => ({ role, content }));
       const controller = new AbortController();
       activeRef.current = { requestId, assistantId, controller };
@@ -175,10 +184,11 @@ export function useChat(serviceOverride?: ChatServiceContract): ChatController {
             requestId,
             messages: context,
             stream: true,
-            metadata: { source: "control-plane-chat" },
+            metadata: { source },
           },
           (chunk: ChatStreamChunk) => {
             if (activeRef.current?.requestId !== requestId) return;
+            if (chunk.text) onText?.(chunk.text);
             setMessages((current) =>
               updateMessage(current, assistantId, {
                 content: `${current.find((message) => message.id === assistantId)?.content ?? ""}${chunk.text}`,
@@ -188,7 +198,7 @@ export function useChat(serviceOverride?: ChatServiceContract): ChatController {
           },
           controller.signal,
         );
-        if (activeRef.current?.requestId !== requestId) return;
+        if (activeRef.current?.requestId !== requestId) return null;
         setMessages((current) => {
           const existing = current.find(
             (message) => message.id === assistantId,
@@ -200,8 +210,9 @@ export function useChat(serviceOverride?: ChatServiceContract): ChatController {
         });
         if (!openRef.current) setUnreadCount((count) => count + 1);
         setConnection("CONNECTED");
+        return result.text;
       } catch (error) {
-        if (activeRef.current?.requestId !== requestId) return;
+        if (activeRef.current?.requestId !== requestId) return null;
         const normalized = normalizeChatError(error);
         const cancelled =
           controller.signal.aborted || normalized.code === "REQUEST_CANCELLED";
@@ -232,6 +243,7 @@ export function useChat(serviceOverride?: ChatServiceContract): ChatController {
           setActiveRequestId(null);
         }
       }
+      return null;
     },
     [connection, input, service],
   );

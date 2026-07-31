@@ -42,6 +42,7 @@ class OrchestrationRequest(OrchestrationModel):
     max_retries: int = Field(default=2, ge=0, le=5)
     max_tokens_per_call: int = Field(default=1_024, ge=32, le=2_048)
     privacy_classification: Literal["PUBLIC", "PRIVATE", "RESTRICTED"] = "PRIVATE"
+    preferred_role: AgentRole | None = None
 
 
 class AgentOutput(OrchestrationModel):

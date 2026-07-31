@@ -1,9 +1,16 @@
 const configuredApiBaseUrl: unknown = import.meta.env.VITE_API_BASE_URL;
 export const API_BASE_URL =
-  typeof configuredApiBaseUrl === "string" && configuredApiBaseUrl.length > 0
-    ? configuredApiBaseUrl
+  typeof configuredApiBaseUrl === "string" &&
+  configuredApiBaseUrl.trim().length > 0
+    ? configuredApiBaseUrl.trim().replace(/\/$/, "")
     : "http://127.0.0.1:8000";
 const WEBSOCKET_BASE_URL = API_BASE_URL.replace(/^http/, "ws");
+
+export type BackendConnectionState =
+  | "checking"
+  | "starting"
+  | "connected"
+  | "unavailable";
 
 export interface HealthStatus {
   status: "ok" | "ready";
@@ -22,6 +29,57 @@ export async function fetchLiveness(
     );
   }
   return (await response.json()) as HealthStatus;
+}
+
+export function watchBackendHealth(
+  onState: (state: BackendConnectionState) => void,
+  options: {
+    fetchHealth?: (signal?: AbortSignal) => Promise<HealthStatus>;
+    onlineIntervalMs?: number;
+    maximumBackoffMs?: number;
+  } = {},
+): () => void {
+  const fetchHealth = options.fetchHealth ?? fetchLiveness;
+  const onlineIntervalMs = options.onlineIntervalMs ?? 5_000;
+  const maximumBackoffMs = options.maximumBackoffMs ?? 8_000;
+  let stopped = false;
+  let failures = 0;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let controller: AbortController | null = null;
+
+  const schedule = (delayMs: number) => {
+    if (stopped) return;
+    if (timer !== null) clearTimeout(timer);
+    timer = setTimeout(() => void check(), delayMs);
+  };
+
+  const check = async () => {
+    if (stopped || controller !== null) return;
+    controller = new AbortController();
+    try {
+      await fetchHealth(controller.signal);
+      failures = 0;
+      onState("connected");
+      schedule(onlineIntervalMs);
+    } catch {
+      if (stopped) return;
+      failures += 1;
+      onState(failures <= 3 ? "starting" : "unavailable");
+      schedule(Math.min(1_000 * 2 ** (failures - 1), maximumBackoffMs));
+    } finally {
+      controller = null;
+    }
+  };
+
+  onState("checking");
+  void check();
+  return () => {
+    stopped = true;
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+    controller?.abort();
+    controller = null;
+  };
 }
 
 export async function requestAI<T>(

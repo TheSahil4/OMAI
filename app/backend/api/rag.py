@@ -6,11 +6,15 @@ from typing import Annotated
 from fastapi import APIRouter, File, HTTPException, Query, UploadFile, status
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.backend.rag.bootstrap import get_rag_service
 from app.backend.rag.contracts import DocumentRecord, RAGHealth, RAGResult, RAGSearchRequest
-from app.backend.rag.ingestion import DocumentSecurityError
 
 router = APIRouter(prefix="/api/v1/rag", tags=["rag"])
+
+
+def _rag_service():
+    from app.backend.rag.bootstrap import get_rag_service
+
+    return get_rag_service()
 
 
 class APIModel(BaseModel):
@@ -35,7 +39,7 @@ class PathIngestionRequest(APIModel):
 
 @router.post("/documents/text", response_model=DocumentRecord, status_code=status.HTTP_202_ACCEPTED)
 async def ingest_text(request: TextIngestionRequest) -> DocumentRecord:
-    return await get_rag_service().ingestion.ingest_text(
+    return await _rag_service().ingestion.ingest_text(
         request.text, request.source, request.user_id, request.session_id, request.workspace_id, request.filename
     )
 
@@ -50,10 +54,10 @@ async def ingest_upload(
     filename = Path(file.filename or "upload").name
     data = await file.read()
     try:
-        return await get_rag_service().ingestion.ingest_text_bytes(
+        return await _rag_service().ingestion.ingest_text_bytes(
             data, filename, f"upload:{filename}", user_id, session_id, workspace_id
         )
-    except (ValueError, DocumentSecurityError) as exc:
+    except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
@@ -62,21 +66,21 @@ async def ingest_path(request: PathIngestionRequest) -> list[DocumentRecord]:
     try:
         path = Path(request.path)
         if path.is_dir():
-            return await get_rag_service().ingestion.ingest_directory(
+            return await _rag_service().ingestion.ingest_directory(
                 path, request.user_id, request.session_id, request.workspace_id
             )
         return [
-            await get_rag_service().ingestion.ingest_file(
+            await _rag_service().ingestion.ingest_file(
                 path, request.user_id, request.session_id, request.workspace_id
             )
         ]
-    except (ValueError, OSError, DocumentSecurityError) as exc:
+    except (ValueError, OSError) as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
 @router.get("/documents/{document_id}", response_model=DocumentRecord)
 async def ingestion_status(document_id: str, user_id: str = Query(min_length=1, max_length=128)) -> DocumentRecord:
-    record = await get_rag_service().ingestion.get_ingestion_status(document_id, user_id)
+    record = await _rag_service().ingestion.get_ingestion_status(document_id, user_id)
     if record is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
     return record
@@ -84,30 +88,30 @@ async def ingestion_status(document_id: str, user_id: str = Query(min_length=1, 
 
 @router.get("/documents", response_model=list[DocumentRecord])
 async def list_documents(user_id: str = Query(min_length=1, max_length=128)) -> list[DocumentRecord]:
-    return await get_rag_service().state.list_records(user_id)
+    return await _rag_service().state.list_records(user_id)
 
 
 @router.delete("/documents/{document_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_document(document_id: str, user_id: str = Query(min_length=1, max_length=128)) -> None:
-    await get_rag_service().ingestion.delete_document(document_id, user_id)
+    await _rag_service().ingestion.delete_document(document_id, user_id)
 
 
 @router.post("/documents/{document_id}/cancel")
 async def cancel_ingestion(document_id: str, user_id: str = Query(min_length=1, max_length=128)) -> dict[str, bool]:
-    return {"cancelled": await get_rag_service().ingestion.cancel_ingestion(document_id, user_id)}
+    return {"cancelled": await _rag_service().ingestion.cancel_ingestion(document_id, user_id)}
 
 
 @router.post("/search", response_model=list[RAGResult])
 async def rag_search(request: RAGSearchRequest) -> list[RAGResult]:
-    return await get_rag_service().retrieve(request)
+    return await _rag_service().retrieve(request)
 
 
 @router.get("/health", response_model=RAGHealth)
 async def rag_health() -> RAGHealth:
-    return await get_rag_service().health()
+    return await _rag_service().health()
 
 
 @router.get("/statistics")
 async def collection_statistics() -> dict[str, int]:
-    health = await get_rag_service().health()
+    health = await _rag_service().health()
     return {"indexed_documents": health.indexed_documents, "indexed_chunks": health.indexed_chunks}

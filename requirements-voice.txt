@@ -1,0 +1,15 @@
+fastapi==0.139.0
+uvicorn[standard]==0.41.0
+python-multipart==0.0.22
+httpx==0.28.1
+numpy==2.4.2
+soundfile==0.13.1
+sounddevice==0.5.3
+pystray==0.19.5
+Pillow==12.1.0
+kokoro==0.9.4
+faster-whisper==1.2.1
+ctranslate2==4.8.1
+silero-vad==6.2.1
+livekit-wakeword==0.2.1
+onnxruntime==1.24.3

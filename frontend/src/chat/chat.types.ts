@@ -25,7 +25,7 @@ export interface ChatRequest {
   sessionId?: string;
   messages: Array<{ role: ChatRole; content: string }>;
   stream: boolean;
-  metadata: { source: "control-plane-chat" };
+  metadata: { source: "control-plane-chat" | "voice-chat" };
 }
 
 export interface ChatStreamChunk {

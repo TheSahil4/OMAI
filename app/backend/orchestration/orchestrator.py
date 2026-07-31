@@ -146,7 +146,19 @@ class AgentOrchestrator:
         )
         try:
             async with asyncio.timeout(request.timeout_ms / 1_000):
-                if is_complex:
+                if request.preferred_role is not None:
+                    output = await self._agents[request.preferred_role].execute(
+                        request,
+                        runtime_id=runtime_id,
+                        model_id=model_id,
+                    )
+                    result = {
+                        **state,
+                        "outputs": {request.preferred_role.value: output},
+                        "path": [request.preferred_role.value],
+                        "final_output": output.content,
+                    }
+                elif is_complex:
                     graph = self._bounded_live_graph if request.execution_profile == "bounded_live" else self._graph
                     result = await graph.ainvoke(
                         state,

@@ -71,6 +71,19 @@ def test_simple_request_executes_directly_through_runtime_manager() -> None:
     asyncio.run(scenario())
 
 
+def test_preferred_voice_role_executes_the_selected_existing_agent() -> None:
+    async def scenario() -> None:
+        fake = FakeRuntimeManager()
+        orchestrator = AgentOrchestrator(cast(RuntimeManager, fake))
+        result = await orchestrator.execute(request(preferred_role=AgentRole.CODING))
+        assert result.status is OrchestrationStatus.COMPLETED
+        assert result.execution_path == (AgentRole.CODING,)
+        assert result.output == "coding-output"
+        assert fake.requests[0].metadata["orchestration_role"] == "coding"
+
+    asyncio.run(scenario())
+
+
 def test_complex_request_runs_every_agent_in_langgraph() -> None:
     async def scenario() -> None:
         fake = FakeRuntimeManager()

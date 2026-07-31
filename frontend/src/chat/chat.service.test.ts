@@ -92,6 +92,32 @@ describe("ChatService transport boundary", () => {
     expect(requestAI).not.toHaveBeenCalled();
   });
 
+  it("uses the bounded local fast route for voice without orchestration health probes", async () => {
+    vi.mocked(requestAIStream).mockImplementation((_path, body, onChunk) => {
+      expect(body).toMatchObject({ max_tokens: 64 });
+      onChunk({
+        request_id: "request-1",
+        runtime: "ollama",
+        model_id: "qwen",
+        sequence: 0,
+        text: "Fast voice response.",
+        done: true,
+        finish_reason: "stop",
+        error: null,
+      });
+      return Promise.resolve();
+    });
+    const result = await new ChatService().send(
+      { ...request, metadata: { source: "voice-chat" } },
+      vi.fn(),
+      new AbortController().signal,
+    );
+    expect(result.text).toBe("Fast voice response.");
+    expect(evaluateRoute).not.toHaveBeenCalled();
+    expect(checkLocalServiceHealth).not.toHaveBeenCalled();
+    expect(checkCloudServiceHealth).not.toHaveBeenCalled();
+  });
+
   it("uses only the backend cloud proxy after a cloud routing decision", async () => {
     evaluateRoute.mockResolvedValue({ provider: "cloud" });
     vi.mocked(requestAI).mockResolvedValue({ output: "Cloud response" });

@@ -3,6 +3,7 @@ __pycache__/
 *.py[cod]
 *.pyd
 .pytest_cache/
+.test-tmp/
 .mypy_cache/
 .cache/
 .data/
@@ -30,9 +31,16 @@ node_modules/
 frontend/dist/
 frontend/coverage/
 *.tsbuildinfo
+.automation-sandbox/
+.browser-profile/
+.stage12-browser/
 
 # IDE and OS
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
+.venv-voice/
+.models/voice/
+.data/voice-*.wav
+voice-worker*.log

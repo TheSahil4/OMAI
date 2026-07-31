@@ -92,14 +92,17 @@ export class ChatService implements ChatServiceContract {
         "INVALID_REQUEST",
         "A user message is required",
       );
-    const decision = await this.router.evaluateRoute(
-      {
-        requestId: request.requestId,
-        prompt: lastUserMessage.content,
-        idempotent: true,
-      },
-      { signal },
-    );
+    const decision =
+      request.metadata.source === "voice-chat"
+        ? { provider: "local" as const }
+        : await this.router.evaluateRoute(
+            {
+              requestId: request.requestId,
+              prompt: lastUserMessage.content,
+              idempotent: true,
+            },
+            { signal },
+          );
     if (decision.provider === null)
       throw new ChatServiceError(
         "RUNTIME_UNAVAILABLE",
@@ -117,6 +120,7 @@ export class ChatService implements ChatServiceContract {
         user_id: "control-plane-user",
         session_id: "control-plane",
       },
+      max_tokens: request.metadata.source === "voice-chat" ? 64 : undefined,
       privacy_classification: "PRIVATE",
     };
     if (decision.provider === "local") {

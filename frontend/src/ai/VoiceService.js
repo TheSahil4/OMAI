@@ -1,11 +1,17 @@
 // @ts-nocheck -- public contracts are declared in types.ts; runtime adapters are intentionally injectable.
-import { requestAI } from "../api";
+import { API_BASE_URL } from "../api";
 
 export const VOICE_STATES = Object.freeze({
   PERMISSION_PENDING: "PERMISSION_PENDING",
   PERMISSION_GRANTED: "PERMISSION_GRANTED",
   PERMISSION_DENIED: "PERMISSION_DENIED",
   SERVICE_LOADING: "SERVICE_LOADING",
+  IDLE: "IDLE",
+  CAPTURING: "CAPTURING",
+  TRANSCRIBING: "TRANSCRIBING",
+  THINKING: "THINKING",
+  SPEAKING: "SPEAKING",
+  INTERRUPTED: "INTERRUPTED",
   READY: "READY",
   DEGRADED: "DEGRADED",
   ERROR: "ERROR",
@@ -25,24 +31,37 @@ export class VoiceService extends EventTarget {
     this.mediaDevices = mediaDevices;
     this.sttAdapter =
       sttAdapter ??
-      ((payload, signal) =>
-        requestAI("/voice/transcribe", {
-          method: "POST",
-          body: payload,
-          signal,
-        }));
+      (async (payload, signal) => {
+        const form = new FormData();
+        form.append("audio", payload.audio, "utterance.webm");
+        form.append("language", payload.language ?? "auto");
+        const response = await fetch(
+          `${API_BASE_URL}/api/v1/voice/transcribe`,
+          { method: "POST", body: form, signal },
+        );
+        if (!response.ok)
+          throw new Error(`STT failed with status ${response.status}`);
+        return response.json();
+      });
     this.ttsAdapter =
       ttsAdapter ??
-      ((payload, signal) =>
-        requestAI("/voice/synthesize", {
-          method: "POST",
-          body: payload,
-          signal,
-        }));
+      (async (payload, signal) => {
+        const form = new FormData();
+        form.append("text", payload.text);
+        if (payload.voice) form.append("voice", payload.voice);
+        const response = await fetch(
+          `${API_BASE_URL}/api/v1/voice/synthesize`,
+          { method: "POST", body: form, signal },
+        );
+        if (!response.ok)
+          throw new Error(`TTS failed with status ${response.status}`);
+        return response.blob();
+      });
     this.state = VOICE_STATES.SERVICE_LOADING;
     this.stream = null;
     this.recorder = null;
     this.chunks = [];
+    this.audio = null;
   }
 
   async requestMicAccess() {
@@ -70,7 +89,8 @@ export class VoiceService extends EventTarget {
       if (event.data.size > 0) this.chunks.push(event.data);
     });
     this.recorder.start();
-    return { status: "LISTENING" };
+    this.#state(VOICE_STATES.CAPTURING);
+    return { status: VOICE_STATES.CAPTURING };
   }
 
   stopListening() {
@@ -88,15 +108,9 @@ export class VoiceService extends EventTarget {
   async transcribe(audioInput, { signal } = {}) {
     this.#state(VOICE_STATES.SERVICE_LOADING);
     try {
-      const bytes = new Uint8Array(await audioInput.arrayBuffer());
-      let binary = "";
-      for (const byte of bytes) binary += String.fromCharCode(byte);
+      this.#state(VOICE_STATES.TRANSCRIBING);
       const result = await this.sttAdapter(
-        {
-          request_id: crypto.randomUUID(),
-          audio_base64: btoa(binary),
-          content_type: audioInput.type || "audio/webm",
-        },
+        { audio: audioInput, language: "auto" },
         signal,
       );
       this.#state(VOICE_STATES.READY);
@@ -112,16 +126,31 @@ export class VoiceService extends EventTarget {
 
   async synthesize(text, options = {}) {
     try {
-      return await this.ttsAdapter(
-        { request_id: crypto.randomUUID(), text, ...options },
-        options.signal,
+      this.#state(VOICE_STATES.SPEAKING);
+      const blob = await this.ttsAdapter({ text, ...options }, options.signal);
+      this.audio = new Audio(URL.createObjectURL(blob));
+      this.audio.addEventListener(
+        "ended",
+        () => this.#state(VOICE_STATES.IDLE),
+        { once: true },
       );
+      await this.audio.play();
+      return { status: VOICE_STATES.SPEAKING, audio: blob };
     } catch (error) {
       this.systemLog.failure("tts_service_unavailable", error, {
         capability: "voice",
       });
       return { status: "DEGRADED", audio: null };
     }
+  }
+  stopSpeaking() {
+    if (!this.audio) return false;
+    this.audio.pause();
+    this.audio.currentTime = 0;
+    this.audio = null;
+    this.#state(VOICE_STATES.INTERRUPTED);
+    void fetch(`${API_BASE_URL}/api/v1/voice/cancel`, { method: "POST" });
+    return true;
   }
 
   getStatus() {
@@ -131,6 +160,7 @@ export class VoiceService extends EventTarget {
     if (this.recorder?.state === "recording") this.recorder.stop();
     this.stream?.getTracks().forEach((track) => track.stop());
     this.stream = null;
+    this.stopSpeaking();
   }
   #state(state) {
     this.state = state;

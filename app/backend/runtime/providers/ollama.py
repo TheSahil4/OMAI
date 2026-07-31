@@ -210,7 +210,13 @@ class OllamaRuntimeProvider(RuntimeProvider):
                 info = await self.get_model_info(request.model_id)
                 if info.status is RuntimeModelStatus.NOT_INSTALLED:
                     raise FileNotFoundError(request.model_id)
-                await self.load_model(request.model_id)
+                if request.metadata.get("source") in {"voice-chat", "voice-daemon"}:
+                    self._ensure_registered(request.model_id)
+                    self.active_model = request.model_id
+                    self.status = RuntimeStatus.READY
+                    await self.model_manager.mark_ready(request.model_id)
+                else:
+                    await self.load_model(request.model_id)
             async for payload in self.transport.stream_json(
                 "POST",
                 self._url(self._generation_path(request)),
@@ -338,6 +344,9 @@ class OllamaRuntimeProvider(RuntimeProvider):
         payload: dict[str, object] = {
             "model": request.model_id,
             "stream": stream,
+            "keep_alive": (
+                "30m" if request.metadata.get("source") in {"voice-chat", "voice-daemon"} else "5m"
+            ),
             "options": {
                 "temperature": request.temperature,
                 "top_p": request.top_p,
@@ -345,6 +354,11 @@ class OllamaRuntimeProvider(RuntimeProvider):
                 "stop": list(request.stop_sequences),
             },
         }
+        if request.metadata.get("source") in {"voice-chat", "voice-daemon"}:
+            options = payload["options"]
+            if isinstance(options, dict):
+                options["num_ctx"] = 2_048
+                options["num_batch"] = 256
         if request.messages:
             messages = [message.model_dump() for message in request.messages]
             if request.system_prompt:

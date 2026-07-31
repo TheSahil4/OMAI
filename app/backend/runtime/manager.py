@@ -220,19 +220,20 @@ class RuntimeManager:
                 error=result.error,
             )
             return
-        try:
-            await self.ensure_model_ready(runtime_id, request.model_id)
-        except RuntimeReadinessError as exc:
-            result = self._rejected(request, runtime_id, exc.code, str(exc))
-            yield RuntimeStreamChunk(
-                request_id=request.request_id,
-                runtime=runtime_id,
-                model_id=request.model_id,
-                sequence=0,
-                done=True,
-                error=result.error,
-            )
-            return
+        if not self._is_voice_stream_request(request):
+            try:
+                await self.ensure_model_ready(runtime_id, request.model_id)
+            except RuntimeReadinessError as exc:
+                result = self._rejected(request, runtime_id, exc.code, str(exc))
+                yield RuntimeStreamChunk(
+                    request_id=request.request_id,
+                    runtime=runtime_id,
+                    model_id=request.model_id,
+                    sequence=0,
+                    done=True,
+                    error=result.error,
+                )
+                return
         output: asyncio.Queue[RuntimeStreamChunk | None] = asyncio.Queue()
 
         async def produce() -> None:
@@ -364,6 +365,20 @@ class RuntimeManager:
         if error.state is QueueState.CANCELLED:
             return RuntimeErrorCode.REQUEST_CANCELLED
         return RuntimeErrorCode.QUEUE_FULL
+
+    @staticmethod
+    def _is_voice_stream_request(request: RuntimeGenerationRequest) -> bool:
+        """Voice fast-route streams should not be blocked by eager model activation.
+
+        The always-on voice daemon uses a small, already-installed local Ollama model
+        for low latency.  Ollama itself can load/serve it on the first streamed chat
+        request, while the provider still validates model installation and runtime
+        health.  Keeping RuntimeManager's eager activation for non-voice requests
+        preserves the stricter Stage 8-13 behavior.
+        """
+        source = str(request.metadata.get("source") or "")
+        route = str(request.metadata.get("route") or "")
+        return source in {"voice-chat", "voice-daemon"} or route == "voice-fast"
 
 
 class RuntimeReadinessError(RuntimeError):

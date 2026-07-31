@@ -16,7 +16,6 @@ export function ChatDrawer({ chat, openerRef }: ChatDrawerProps) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const closeDrawer = chat.close;
-
   useEffect(() => {
     if (!chat.isOpen) return;
     const dialog = dialogRef.current;

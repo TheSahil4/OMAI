@@ -6,6 +6,8 @@ from time import monotonic
 from app.backend.core.system_log import SystemLog
 from app.backend.memory.service import MemoryService
 from app.backend.orchestration.contracts import AgentOutput, AgentRole, OrchestrationRequest
+from app.backend.prompting.bootstrap import get_prompt_service
+from app.backend.prompting.contracts import PromptTrace
 from app.backend.rag.contracts import RAGSearchRequest
 from app.backend.rag.service import RAGService
 from app.backend.runtime.contracts import PrivacyClassification, RuntimeGenerationRequest, RuntimeMessage
@@ -39,7 +41,9 @@ class RuntimeBackedAgent:
                 request_id=f"{request.request_id}:{self.role.value}:{attempt}",
                 model_id=model_id,
                 messages=(RuntimeMessage(role="user", content=request.prompt),),
-                system_prompt=self._system_prompt(context),
+                system_prompt=get_prompt_service().registry.render_prompt(
+                    f"agent.{self.role.value}", {"context": context[-20_000:]}, agent=self.role.value
+                ),
                 max_tokens=request.max_tokens_per_call,
                 timeout_ms=min(request.timeout_ms, 120_000),
                 metadata={"orchestration_role": self.role.value, "parent_request_id": request.request_id},
@@ -59,6 +63,20 @@ class RuntimeBackedAgent:
                         "duration_ms": round(duration),
                     },
                 )
+                get_prompt_service().record(
+                    PromptTrace(
+                        request_id=request.request_id,
+                        prompt_id=f"agent.{self.role.value}",
+                        prompt_version=1,
+                        agent=self.role.value,
+                        runtime=runtime_id,
+                        model=model_id,
+                        success=True,
+                        latency_ms=duration,
+                        retries=attempt - 1,
+                        estimated_tokens=(len(request.prompt) + len(context)) // 4,
+                    )
+                )
                 return AgentOutput(
                     role=self.role,
                     content=result.generated_text,
@@ -75,18 +93,6 @@ class RuntimeBackedAgent:
             break
         assert last_error is not None
         raise last_error
-
-    def _system_prompt(self, context: str) -> str:
-        instructions = {
-            AgentRole.COORDINATOR: "Respond directly and concisely to the user request.",
-            AgentRole.PLANNER: "Produce a bounded execution plan with explicit steps and risks.",
-            AgentRole.RESEARCH: "Analyze relevant facts and uncertainties without fabricating sources.",
-            AgentRole.CODING: "Produce a technically precise implementation recommendation.",
-            AgentRole.MEMORY: "Use the supplied memory context only when relevant and preserve user privacy.",
-            AgentRole.TOOL_EXECUTION: "Describe safe tool actions; never claim an action was executed.",
-        }
-        suffix = f"\nPrior agent context:\n{context[-20_000:]}" if context else ""
-        return instructions[self.role] + suffix
 
 
 class CoordinatorAgent(RuntimeBackedAgent):

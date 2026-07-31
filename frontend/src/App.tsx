@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 
-import { fetchLiveness, requestAI } from "./api";
-import { SystemLog } from "./ai/SystemLog";
-import { VoiceService, VOICE_STATES } from "./ai/VoiceService";
+import {
+  watchBackendHealth,
+  type BackendConnectionState,
+  requestAI,
+} from "./api";
 import { ChatDrawer } from "./chat/ChatDrawer";
 import { useChat } from "./chat/useChat";
 import { CloudSyncService } from "./data/CloudSyncService";
@@ -17,11 +19,13 @@ import {
   firebaseFirestore,
   firebaseProjectId,
 } from "./security/firebase";
-
-type ConnectionState = "checking" | "connected" | "unavailable";
+import { VoiceDashboard } from "./voice/VoiceDashboard";
+import { VisionPanel } from "./vision/VisionPanel";
+import { AutomationPanel } from "./automation/AutomationPanel";
 
 export function App() {
-  const [connection, setConnection] = useState<ConnectionState>("checking");
+  const [connection, setConnection] =
+    useState<BackendConnectionState>("checking");
   const [securityState, setSecurityState] = useState<string>(
     firebaseConfigured ? SECURITY_STATES.INITIALIZING : SECURITY_STATES.PUBLIC,
   );
@@ -31,38 +35,16 @@ export function App() {
     firebaseConfigured ? "waiting_for_auth" : "local_only",
   );
   const [aiState, setAiState] = useState("checking");
-  const [voiceState, setVoiceState] = useState<string>(
-    VOICE_STATES.SERVICE_LOADING,
-  );
-  const voiceRef = useRef<VoiceService | null>(null);
+  const [workspace, setWorkspace] = useState<"voice" | "vision" | "automation">("voice");
   const chatButtonRef = useRef<HTMLButtonElement>(null);
   const chat = useChat();
   const secureStorageReady = globalThis.crypto?.subtle !== undefined;
 
   useEffect(() => {
-    const controller = new AbortController();
-    void fetchLiveness(controller.signal)
-      .then(() => setConnection("connected"))
-      .catch(() => setConnection("unavailable"));
-    return () => controller.abort();
+    return watchBackendHealth(setConnection);
   }, []);
 
   useEffect(() => {
-    const voice = new VoiceService({ systemLog: new SystemLog() });
-    voiceRef.current = voice;
-    const onVoiceState = (event: Event) => {
-      if (!(event instanceof CustomEvent)) return;
-      const detail: unknown = event.detail;
-      if (
-        typeof detail === "object" &&
-        detail !== null &&
-        "state" in detail &&
-        typeof detail.state === "string"
-      ) {
-        setVoiceState(detail.state);
-      }
-    };
-    voice.addEventListener("voiceStateChanged", onVoiceState);
     void Promise.allSettled(
       ["local", "embedding", "reranker", "stt", "tts"].map((service) =>
         requestAI<{ service_status: string }>(`/health/${service}`, {
@@ -80,11 +62,6 @@ export function App() {
           : "degraded",
       ),
     );
-    return () => {
-      voice.removeEventListener("voiceStateChanged", onVoiceState);
-      voice.dispose();
-      voiceRef.current = null;
-    };
   }, []);
 
   useEffect(() => {
@@ -156,114 +133,80 @@ export function App() {
       );
   };
 
-  const verifying =
-    securityState === SECURITY_STATES.INITIALIZING ||
-    securityState === SECURITY_STATES.VERIFYING;
+  const backendLabel: Record<BackendConnectionState, string> = {
+    checking: "Checking backend",
+    starting: "Backend is starting",
+    connected: "Backend online",
+    unavailable: "Backend offline",
+  };
 
   return (
     <>
-      <main className="shell" data-testid="dashboard-shell">
-        <section className="hero" aria-labelledby="page-title">
-          <p className="eyebrow">OMAI CONTROL PLANE</p>
-          <h1 id="page-title">Agent orchestration starts here.</h1>
-          <p className="summary">
-            The Stage 3 shell is connected to the FastAPI control plane and
-            ready for task, agent, and terminal workflows.
-          </p>
+      <main
+        className="shell"
+        data-testid="dashboard-shell"
+        data-security-state={securityState}
+        data-data-state={dataState}
+        data-sync-state={syncState}
+        data-ai-state={aiState}
+        data-secure-storage={secureStorageReady ? "ready" : "initializing"}
+      >
+        <section className="hero hero--voice" aria-labelledby="page-title">
+          <div className="app-heading">
+            <div>
+              <p className="eyebrow">OMAI AI OPERATING SYSTEM</p>
+              <h1 id="page-title">
+                {workspace === "voice"
+                  ? "Your assistant, ready when you are."
+                  : workspace === "vision"
+                    ? "Understand what is on your screen."
+                    : "Automate safely, with every action verified."}
+              </h1>
+            </div>
           <div
             className={`status status--${connection}`}
             role="status"
             aria-live="polite"
           >
             <span className="status__dot" aria-hidden="true" />
-            Backend: {connection}
+              {backendLabel[connection]}
+            </div>
           </div>
-          <button
-            ref={chatButtonRef}
-            className="chat-toggle"
-            type="button"
-            aria-label="Open OMAI Chat"
-            aria-haspopup="dialog"
-            aria-expanded={chat.isOpen}
-            aria-controls="omai-chat-drawer"
-            onClick={() => chat.open()}
-          >
-            <span className="chat-toggle__icon" aria-hidden="true">
-              ◇
-            </span>
-            <span>Open OMAI Chat</span>
-            {chat.unreadCount > 0 ? (
-              <span
-                className="chat-toggle__badge"
-                aria-label={`${chat.unreadCount} unread messages`}
-              >
-                {chat.unreadCount}
-              </span>
-            ) : null}
-          </button>
-          <div className="security-grid">
-            <section className="security-card" aria-live="polite">
-              <span className="security-card__label">Secure storage</span>
-              <strong>
-                {secureStorageReady
-                  ? "AES-256 ready"
-                  : "Secure Storage Initializing"}
-              </strong>
-            </section>
-            <section
-              className="security-card"
-              aria-busy={verifying}
-              aria-live="polite"
+          <nav className="workspace-tabs" aria-label="OMAI workspace">
+            <button
+              type="button"
+              aria-current={workspace === "voice" ? "page" : undefined}
+              onClick={() => setWorkspace("voice")}
             >
-              <span className="security-card__label">Identity guard</span>
-              {verifying ? (
-                <span className="skeleton">Verifying session…</span>
-              ) : (
-                <strong>{securityState}</strong>
-              )}
-            </section>
-            <section
-              className="security-card"
-              aria-busy={dataState === DATA_STATES.LOADING}
-              aria-live="polite"
+              Voice
+            </button>
+            <button
+              type="button"
+              aria-current={workspace === "vision" ? "page" : undefined}
+              onClick={() => setWorkspace("vision")}
             >
-              <span className="security-card__label">Local data</span>
-              {dataState === DATA_STATES.LOADING ? (
-                <span className="skeleton">Loading…</span>
-              ) : (
-                <strong>{dataState}</strong>
-              )}
-            </section>
-            <section className="security-card" aria-live="polite">
-              <span className="security-card__label">Cloud sync</span>
-              <strong>{syncState}</strong>
-            </section>
-            <section className="security-card" aria-live="polite">
-              <span className="security-card__label">AI services</span>
-              <strong>{aiState}</strong>
-            </section>
-            <section className="security-card" aria-live="polite">
-              <span className="security-card__label">Voice</span>
-              <strong>
-                {voiceState === VOICE_STATES.DISABLED
-                  ? "Voice Disabled"
-                  : voiceState}
-              </strong>
-            </section>
-          </div>
-          <button
-            className="auth-button"
-            type="button"
-            disabled={
-              voiceState === VOICE_STATES.DISABLED ||
-              voiceState === VOICE_STATES.PERMISSION_PENDING
-            }
-            onClick={() => void voiceRef.current?.requestMicAccess()}
-          >
-            {voiceState === VOICE_STATES.PERMISSION_PENDING
-              ? "Waiting for microphone permission…"
-              : "Enable Voice"}
-          </button>
+              Vision
+            </button>
+            <button
+              type="button"
+              aria-current={workspace === "automation" ? "page" : undefined}
+              onClick={() => setWorkspace("automation")}
+            >
+              Automation
+            </button>
+          </nav>
+          {workspace === "voice" ? (
+            <VoiceDashboard
+              submitChat={(text, onText) =>
+                chat.sendMessage(text, "voice-chat", onText)
+              }
+              openConversation={chat.open}
+            />
+          ) : workspace === "vision" ? (
+            <VisionPanel />
+          ) : (
+            <AutomationPanel />
+          )}
           {firebaseConfigured && securityState === SECURITY_STATES.PUBLIC ? (
             <button className="auth-button" type="button" onClick={signIn}>
               Continue with Google

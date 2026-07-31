@@ -114,10 +114,86 @@ class Settings(BaseSettings):
     rag_state_path: Path = Path(".data/rag.sqlite3")
     rag_approved_roots: str = "."
     rag_max_context_characters: int = Field(default=20_000, ge=1_000, le=200_000)
+    prompt_registry_path: Path = Path(".data/prompts.sqlite3")
+    prompt_trace_path: Path = Path(".data/prompt_traces.sqlite3")
+    prompt_max_characters: int = Field(default=50_000, ge=1_000, le=200_000)
+    prompt_max_context_characters: int = Field(default=25_000, ge=1_000, le=100_000)
+    prompt_trace_retention: int = Field(default=10_000, ge=100, le=1_000_000)
+    langsmith_api_key: SecretStr | None = None
+    langsmith_project: str = "omai-local"
+    langsmith_enabled: bool = False
+    voice_enabled: bool = True
+    voice_daemon_enabled: bool = True
+    voice_daemon_url: str = "http://127.0.0.1:8015"
+    voice_daemon_timeout_seconds: float = Field(default=10.0, gt=0, le=120)
+    voice_worker_enabled: bool = True
+    voice_worker_url: str = "http://127.0.0.1:8014"
+    voice_worker_timeout_seconds: float = Field(default=180.0, gt=0, le=600)
+    voice_worker_api_token: SecretStr | None = None
+    voice_max_audio_bytes: int = Field(default=10_485_760, ge=1_024, le=104_857_600)
+    voice_sample_rate: int = Field(default=16_000, ge=8_000, le=48_000)
+    voice_queue_size: int = Field(default=2, ge=1, le=8)
+    voice_wakeword_model: Path | None = None
+    voice_wakeword_threshold: float = Field(default=0.6, ge=0, le=1)
+    voice_wakeword_cooldown_seconds: float = Field(default=2.0, ge=0, le=60)
+    voice_vad_threshold: float = Field(default=0.5, ge=0, le=1)
+    voice_min_speech_ms: int = Field(default=250, ge=50, le=5_000)
+    voice_silence_ms: int = Field(default=700, ge=100, le=10_000)
+    voice_max_utterance_seconds: int = Field(default=30, ge=1, le=300)
+    voice_whisper_model: str = "small"
+    voice_stt_cache_dir: Path = Path(".models/voice/faster-whisper")
+    voice_whisper_device: Literal["cpu", "cuda", "auto"] = "cpu"
+    voice_whisper_compute_type: str = "int8"
+    voice_model_local_files_only: bool = True
+    voice_kokoro_model: Path | None = None
+    voice_kokoro_voices: Path | None = None
+    voice_tts_cache_dir: Path = Path(".models/voice/kokoro")
+    voice_kokoro_voice: str = "af_heart"
+    voice_wakeword_enabled: bool = True
+    voice_wakeword_phrase: str = "Hey LiveKit"
+    voice_max_tts_characters: int = Field(default=4_000, ge=1, le=20_000)
+    voice_fast_model: str = "qwen2.5:3b-instruct"
+    voice_conversation_timeout_seconds: int = Field(default=30, ge=15, le=120)
+    voice_personality: Literal["JARVIS", "PROFESSIONAL", "TEACHER", "DEVELOPER", "FRIENDLY"] = "JARVIS"
+    vision_enabled: bool = True
+    vision_capture_fps_limit: float = Field(default=2.0, gt=0, le=2)
+    vision_max_image_width: int = Field(default=3840, ge=320, le=16_384)
+    vision_max_image_height: int = Field(default=2160, ge=240, le=16_384)
+    vision_max_upload_bytes: int = Field(default=15_000_000, ge=1_024, le=100_000_000)
+    vision_store_debug_images: bool = False
+    vision_debug_directory: Path = Path(".data/vision-debug")
+    vision_redact_sensitive_text: bool = True
+    vision_tesseract_cmd: str | None = None
+    vision_ocr_languages: str = "eng"
+    vision_ocr_timeout_seconds: float = Field(default=20, gt=0, le=120)
+    vision_ocr_provider: Literal["tesseract", "easyocr"] = "tesseract"
+    vision_easyocr_enabled: bool = False
+    vision_easyocr_languages: str = "en"
+    vision_easyocr_gpu: bool = False
+    vision_request_timeout_seconds: float = Field(default=30, gt=0, le=120)
+    automation_enabled: bool = True
+    automation_require_confirmation: bool = True
+    automation_allowed_roots: str = ".automation-sandbox"
+    automation_browser_headless: bool = False
+    automation_browser_profile: Path = Path(".data/automation/browser-profile")
+    automation_download_directory: Path = Path(".automation-sandbox/downloads")
+    automation_action_timeout_seconds: float = Field(default=30, gt=0, le=120)
+    automation_max_retries: int = Field(default=2, ge=0, le=2)
+    automation_target_max_age_ms: int = Field(default=1_500, ge=100, le=30_000)
+    automation_target_confidence_threshold: float = Field(default=0.65, ge=0, le=1)
+    automation_screenshot_before_action: bool = True
+    automation_screenshot_after_action: bool = True
+    automation_mouse_move_duration_seconds: float = Field(default=0.2, ge=0.05, le=2)
+    automation_confirmation_ttl_seconds: int = Field(default=60, ge=10, le=300)
 
     @property
     def parsed_rag_approved_roots(self) -> list[Path]:
         return [Path(value.strip()).resolve() for value in self.rag_approved_roots.split(",") if value.strip()]
+
+    @property
+    def parsed_automation_allowed_roots(self) -> list[Path]:
+        roots = [Path(value.strip()).resolve() for value in self.automation_allowed_roots.split(",") if value.strip()]
+        return roots or [Path(".automation-sandbox").resolve()]
 
     model_config = SettingsConfigDict(
         env_file=".env",
